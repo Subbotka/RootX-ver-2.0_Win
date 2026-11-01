@@ -1,0 +1,9 @@
+-rootPath
+/home/subbota_admin/Документы/RootX
+-cmake-output
+-output-file
+/home/subbota_admin/Документы/RootX/build/Desktop-Debug/.qt/qml_imports/RootX_build.cmake
+-importPath
+/home/subbota_admin/Документы/RootX/build/Desktop-Debug
+-importPath
+/usr/lib/x86_64-linux-gnu/qt6/qml

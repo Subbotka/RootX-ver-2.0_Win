@@ -9,7 +9,8 @@
 #include <QTextEdit>
 #include "Models/Lib/QAdvanceddocking/DockAreaWidget.h"
 #include "Models/Lib/QPropertybrowser/qtvariantproperty.h"
-class ExecutableObjects;
+#include "Models/Head/Object/executableobjects.h"
+
 class MainWindow;
 class TObject;
 class TPad;
@@ -37,13 +38,14 @@ private slots:
     void onTreeItemClicked(QTreeWidgetItem *item, int column);
     void on_add_button_clicked();
     void on_update_button_clicked();
-    void on_save_button_clicked();
     void on_lockcode_button_clicked();
     void onCharAdded(int ch);
     void updateBrackets();
     void updateLineNumberWidth();
     void restyle(long upTo);
     void onPropertyValueChanged(QtProperty *property, const QVariant &value);
+
+    void on_savebutton_clicked();
 
 private:
     Ui::Editor *ui;
@@ -64,6 +66,8 @@ private:
     void initData();
     void AddCategotyList();
     void setupTree();
+    void saveDockState();
+    void applyDefaultDockSizes(bool force = false);
     void setupCanvas(TObject *robj = nullptr);
     void setupCodeEditor(TObject *robj = nullptr);
     void setupEditor(TObject *robj = nullptr);
@@ -82,9 +86,18 @@ private:
     QWidget *editorPropety;
     ads::CDockWidget *m_editorDock = nullptr;
     bool m_panelsAttached = false;
+    bool m_dockStateSaved = false;
+    bool m_needDefaultDockSizes = false;
     bool inEditAction = false;
     QtProperty *mainProp;
     QtVariantProperty *m_nameObjProp;
+
+
+    ads::CDockWidget* centerDock;
+    ads::CDockWidget* listobjDock;
+    ads::CDockWidget* treedock;
+    ads::CDockWidget* objDock;
+    ads::CDockWidget* codeDock;
 
 };
 

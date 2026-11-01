@@ -5,7 +5,7 @@
 #include "TH1.h"
 #include <TKey.h>
 #include <TROOT.h>
-#include "Models/Head/executableobjects.h"
+#include "Models/Head/Object/executableobjects.h"
 #include <TTree.h>
 #include <QTimer>
 void Editor::setupTree()
@@ -23,8 +23,8 @@ void Editor::setupTree()
     ui->treeWidget->setHeaderLabels({"Имя", "Тип"});
     ui->treeWidget->setColumnWidth(0, 200);
     ui->treeWidget->setColumnWidth(1, 150);
-
-    m_openFile = TFile::Open(exeobj->m_filePath.toLocal8Bit().constData(), "READ");
+    qDebug() <<exeobj->getRObj().filePath;
+    m_openFile = TFile::Open(exeobj->getRObj().filePath.toLocal8Bit().constData(), "READ");
     if (!m_openFile || m_openFile->IsZombie()) {
         if (m_openFile) { delete m_openFile; m_openFile = nullptr; }
         return;
@@ -47,7 +47,7 @@ void Editor::setupTree()
 
     QTreeWidgetItem *rootItem = new QTreeWidgetItem(ui->treeWidget);
     rootItem->setIcon(0,QIcon(":/source/img/folder.png"));
-    rootItem->setText(0, exeobj->m_namefile);
+    rootItem->setText(0, exeobj->getRObj().fileName);
     rootItem->setText(1, "TFile");
     rootItem->setExpanded(true);
 

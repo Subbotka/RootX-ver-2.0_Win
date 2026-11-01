@@ -1,8 +1,5 @@
 #include "Models/Head/editor.h"
-#include "Models/Head/executableobjects.h"
-#include "Models/Head/mainwindow.h"
-#include "ui_mainwindow.h"
-#include "ui_editor.h"
+#include "Models/Lib/QAdvanceddocking/DockManager.h"
 #include <QPushButton>
 #include <QToolButton>
 #include "Models/Head/notify.h"
@@ -68,20 +65,15 @@
 #include <QProcess>
 #include <QFileInfo>
 #include <QFile>
-#include <sstream>
 #include <QSet>
-#include <memory>
-#include "Models/Lib/flowlayout.h"
 #include "Models/Lib/QAdvanceddocking/DockManager.h"
 #include "Models/Lib/QAdvanceddocking/DockAreaWidget.h"
-#include "Models/Lib/QPropertybrowser/qtpropertymanager.h"
 #include "Models/Lib/QPropertybrowser/qtvariantproperty.h"
 #include "Models/Lib/QPropertybrowser/qttreepropertybrowser.h"
 #include <QUrl>
 #include <QUrlQuery>
 #include <QRegularExpression>
 #include <QSet>
-#include "TMultiGraph.h"
 
 namespace {
 
@@ -261,37 +253,33 @@ void Editor::setupEditor(TObject *robj)
         }
     }
 
-    // 1. Чистим старый редактор и ВСЕ связанные с ним ресурсы
     if (editorPropety) {
         editorPropety->deleteLater();
         editorPropety = nullptr;
     }
     if (m_variantManager) {
-        disconnect(m_variantManager, nullptr, this, nullptr); // Отключаем старые сигналы
+        disconnect(m_variantManager, nullptr, this, nullptr);
         m_variantManager->deleteLater();
         m_variantManager = nullptr;
     }
     if (m_variantFactory) {
-        m_variantFactory->deleteLater(); // ИСПРАВЛЕНО: удаляем старую фабрику, чтобы не копилась память
+        m_variantFactory->deleteLater();
         m_variantFactory = nullptr;
     }
 
-
-    // 2. Создаем менедер и фабрику заново
     m_variantManager = new QtVariantPropertyManager(this);
     auto *nameFactory = new DeferredVariantEditorFactory(this);
     m_variantFactory = nameFactory;
 
-    // 3. Создаем контейнер и разметку
     editorPropety = new QWidget(this);
     QVBoxLayout *verticalLay = new QVBoxLayout();
-    verticalLay->setContentsMargins(0, 0, 0, 0); // Убираем лишние рамки для красоты в Dock
+    verticalLay->setContentsMargins(0, 0, 0, 0);
     editorPropety->setLayout(verticalLay);
 
 
     QtTreePropertyBrowser *propertyBrowser = new QtTreePropertyBrowser(editorPropety);
     propertyBrowser->setFactoryForManager(m_variantManager, m_variantFactory);
-    propertyBrowser->setPropertiesWithoutValueMarked(true); // Чтобы группы выделялись жирным
+    propertyBrowser->setPropertiesWithoutValueMarked(true);
     verticalLay->addWidget(propertyBrowser);
 
     mainProp = m_variantManager->addProperty(QtVariantPropertyManager::groupTypeId(), "Основное");
@@ -312,17 +300,32 @@ void Editor::setupEditor(TObject *robj)
     if (!m_editorDock) {
         m_editorDock = new ads::CDockWidget("Редактировать");
         m_editorDock->setObjectName("editorDock");
-        m_editorDock->setWidget(editorPropety);
         m_editorDock->setFeature(ads::CDockWidget::DockWidgetClosable, false);
-        ads::CDockWidget *panelDock = m_dockManager->findDockWidget("panelDock");
-        ads::CDockAreaWidget *panelArea = panelDock ? panelDock->dockAreaWidget() : nullptr;
+
+        ads::CDockAreaWidget *panelArea = treedock ? treedock->dockAreaWidget() : nullptr;
         if (panelArea)
             m_dockManager->addDockWidget(ads::BottomDockWidgetArea, m_editorDock, panelArea);
         else
             m_dockManager->addDockWidget(ads::RightDockWidgetArea, m_editorDock);
-    } else {
-        m_editorDock->setWidget(editorPropety);
     }
+
+    // Убираем заглушку/предыдущий редактор свойств из дока
+    if (QWidget *oldWidget = m_editorDock->takeWidget())
+        oldWidget->deleteLater();
+
+    const bool wasClosed = m_editorDock->isClosed();
+    m_editorDock->setWidget(editorPropety);
+    m_editorDock->toggleView(true);
+
+    // «Редактировать» показываем только после выбора объекта. При первом
+    // показе задаём нормальные пропорции (по умолчанию 1/3 высоты), а если
+    // сохранённый размер схлопнулся — восстанавливаем его.
+    if (wasClosed) {
+        const bool force = m_needDefaultDockSizes;
+        m_needDefaultDockSizes = false;
+        QTimer::singleShot(0, this, [this, force]() { applyDefaultDockSizes(force); });
+    }
+
     qDebug() << "[PROP] setupEditor end";
 }
 
@@ -376,9 +379,9 @@ void Editor::onPropertyValueChanged(QtProperty *property, const QVariant &value)
         m_openFile = nullptr;
     }
 
-    TFile file(exeobj->m_filePath.toUtf8().constData(), "update");
+    TFile file(exeobj->getRObj().filePath.toUtf8().constData(), "update");
     if (file.IsZombie()) {
-        qWarning() << "[PROP] не удалось открыть файл на запись:" << exeobj->m_filePath;
+        qWarning() << "[PROP] не удалось открыть файл на запись:" <<exeobj->getRObj().filePath;
         syncModel(oldName);
         return;
     }

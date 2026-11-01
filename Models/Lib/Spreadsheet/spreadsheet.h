@@ -2,8 +2,7 @@
 #define SPREADSHEET_H
 
 #include <QWidget>
-#include "Models/Head/sideobjects.h"
-#include "Models/Head/mainwindow.h"
+#include "Models/Head/Object/sideobjects.h"
 QT_BEGIN_NAMESPACE
 class QAction;
 class QLabel;

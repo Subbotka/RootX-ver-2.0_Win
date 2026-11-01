@@ -1,11 +1,7 @@
 #include "Models/Head/editor.h"
-#include "Models/Head/executableobjects.h"
-#include "Models/Head/mainwindow.h"
-#include "ui_mainwindow.h"
 #include "ui_editor.h"
 #include <QPushButton>
 #include <QToolButton>
-#include "Models/Head/notify.h"
 #include <TFile.h>
 #include <TKey.h>
 #include <TROOT.h>
@@ -55,15 +51,8 @@
 #include <QProcess>
 #include <QFileInfo>
 #include <QFile>
-#include <sstream>
 #include <QSet>
-#include <memory>
 #include "Models/Lib/flowlayout.h"
-#include "Models/Lib/QAdvanceddocking/DockManager.h"
-#include "Models/Lib/QAdvanceddocking/DockAreaWidget.h"
-#include "Models/Lib/QPropertybrowser/qtpropertymanager.h"
-#include "Models/Lib/QPropertybrowser/qtvariantproperty.h"
-#include "Models/Lib/QPropertybrowser/qttreepropertybrowser.h"
 #include <QUrl>
 #include <QUrlQuery>
 #include <QRegularExpression>
@@ -340,8 +329,8 @@ void Editor::AddCategotyList() {
             layout->addWidget(btn);
 
             connect(btn, &QToolButton::clicked, [=]() {
-                if (exeobj->m_filePath.isEmpty()) return;
-                QString filePath = exeobj->m_filePath;
+                if (exeobj->getRObj().filePath.isEmpty()) return;
+                QString filePath = exeobj->getRObj().filePath;
                 QString objType = category[i].items[j].name;
 
                 TFile *file = TFile::Open(filePath.toLocal8Bit().constData(), "UPDATE");

@@ -500,6 +500,10 @@ void vterm_state_send_selection(VTermState *state, VTermSelectionMask mask, VTer
 // Screen layer
 // ------------
 
+#ifdef small
+#undef small
+#endif
+
 typedef struct {
     unsigned int bold      : 1;
     unsigned int underline : 2;

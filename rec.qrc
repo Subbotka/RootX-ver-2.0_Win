@@ -92,5 +92,18 @@
         <file>source/img/bullet_arrow_down.png</file>
         <file>source/img/bullet_arrow_up.png</file>
         <file>source/img/logoapp.ico</file>
+        <file>source/img/rootIcon.ico</file>
+        <file>source/img/script_lightning.png</file>
+        <file>source/img/script_save.png</file>
+        <file>source/img/database_table.png</file>
+        <file>source/webside/tooltips/listObjects.html</file>
+        <file>source/webside/tooltips/content/listobj_demo_1.gif</file>
+        <file>source/webside/tooltips/content/listobj_demo_1.webm</file>
+        <file>source/webside/tooltips/macros.html</file>
+        <file>source/img/application_add.png</file>
+        <file>source/img/connect.png</file>
+        <file>source/img/drive_network.png</file>
+        <file>source/img/server.png</file>
+        <file>source/img/textfield_key.png</file>
     </qresource>
 </RCC>

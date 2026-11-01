@@ -1,0 +1,88 @@
+{
+	"configurations" : 
+	[
+		{
+			"directories" : 
+			[
+				{
+					"build" : ".",
+					"hasInstallRule" : true,
+					"jsonFile" : "directory-.-Debug-dc957b2c16ac9ec590e5.json",
+					"minimumCMakeVersion" : 
+					{
+						"string" : "3.16"
+					},
+					"projectIndex" : 0,
+					"source" : ".",
+					"targetIndexes" : 
+					[
+						0,
+						1,
+						2,
+						3
+					]
+				}
+			],
+			"name" : "Debug",
+			"projects" : 
+			[
+				{
+					"directoryIndexes" : 
+					[
+						0
+					],
+					"name" : "RootX",
+					"targetIndexes" : 
+					[
+						0,
+						1,
+						2,
+						3
+					]
+				}
+			],
+			"targets" : 
+			[
+				{
+					"directoryIndex" : 0,
+					"id" : "RootX::@6890427a1f51a3e7e1df",
+					"jsonFile" : "target-RootX-Debug-8b0c17f4435aba705132.json",
+					"name" : "RootX",
+					"projectIndex" : 0
+				},
+				{
+					"directoryIndex" : 0,
+					"id" : "RootX_autogen::@6890427a1f51a3e7e1df",
+					"jsonFile" : "target-RootX_autogen-Debug-cbdce7ab8151c15e9a41.json",
+					"name" : "RootX_autogen",
+					"projectIndex" : 0
+				},
+				{
+					"directoryIndex" : 0,
+					"id" : "RootX_autogen_timestamp_deps::@6890427a1f51a3e7e1df",
+					"jsonFile" : "target-RootX_autogen_timestamp_deps-Debug-53d64777e521299a9159.json",
+					"name" : "RootX_autogen_timestamp_deps",
+					"projectIndex" : 0
+				},
+				{
+					"directoryIndex" : 0,
+					"id" : "RootX_qmlimportscan::@6890427a1f51a3e7e1df",
+					"jsonFile" : "target-RootX_qmlimportscan-Debug-3c36f1013d351fcf8ae2.json",
+					"name" : "RootX_qmlimportscan",
+					"projectIndex" : 0
+				}
+			]
+		}
+	],
+	"kind" : "codemodel",
+	"paths" : 
+	{
+		"build" : "/home/subbota_admin/\u0414\u043e\u043a\u0443\u043c\u0435\u043d\u0442\u044b/RootX/build/Desktop-Debug",
+		"source" : "/home/subbota_admin/\u0414\u043e\u043a\u0443\u043c\u0435\u043d\u0442\u044b/RootX"
+	},
+	"version" : 
+	{
+		"major" : 2,
+		"minor" : 7
+	}
+}

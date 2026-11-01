@@ -19,7 +19,7 @@ Elements::Elements( MainWindow *mainwindow, QWidget *parent)
 
 void Elements::AddElement() {
 
-    this->setParent(m_mainwindow->ui->imagelabel);
+    this->setParent( m_mainwindow->m_workingArea->ui->area);
     this->setGeometry(10, 10, 100, 100);
     this->setStyleSheet("background-color: white;");
     this->show();
@@ -104,7 +104,7 @@ void Elements::mouseMoveEvent(QMouseEvent *event)
         if (newGeo.width() < 100) newGeo.setRight(newGeo.left() + 100);
         if (newGeo.height() < 60) newGeo.setBottom(newGeo.top() + 60);
 
-        QRect bounds = m_mainwindow->ui->imagelabel->geometry();
+        QRect bounds =  m_mainwindow->m_workingArea->ui->area->geometry();
         if (newGeo.right() > bounds.right()) newGeo.setRight(bounds.right());
         if (newGeo.bottom() > bounds.bottom()) newGeo.setBottom(bounds.bottom());
 
@@ -114,7 +114,7 @@ void Elements::mouseMoveEvent(QMouseEvent *event)
     } else if (m_dragging) {
         QPoint newPos = event->globalPosition().toPoint() - m_dragPosition;
 
-        QRect bounds = m_mainwindow->ui->imagelabel->geometry();
+        QRect bounds =  m_mainwindow->m_workingArea->ui->area->geometry();
         QRect widgetRect = geometry();
 
         if (newPos.x() < bounds.left()) newPos.setX(bounds.left());

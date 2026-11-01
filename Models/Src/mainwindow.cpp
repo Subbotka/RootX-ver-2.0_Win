@@ -1,6 +1,5 @@
 #include "Models/Head/mainwindow.h"
 #include "./ui_mainwindow.h"
-#include "ui_executableobjects.h"
 #include <QFile>
 #include <QTextStream>
 #include <QVBoxLayout>
@@ -24,17 +23,28 @@
 #include "Models/Head/notify.h"
 #include "Models/Head/basemenu.h"
 #include "Models/Head/loading.h"
-#include "Models/Head/executableobjects.h"
+#include "Models/Head/Object/executableobjects.h"
 #include "Models/Lib/Spreadsheet/spreadsheet.h"
-#include "Models/Head/sideobjects.h"
+#include "Models/Head/Object/sideobjects.h"
 #include "Models/Lib/QAdvanceddocking/DockManager.h"
 #include "Models/Lib/QAdvanceddocking/DockAreaWidget.h"
 #include "Models/Head/tooltabbar.h"
+#include "Models/Head/Object/macros.h"
+#include "Models/Head/listobject.h"
+#include "QDrag"
 #ifdef Q_OS_WIN
 #include "Models/Lib/KodeTerm/KodoTerm.hpp"
+#include "Models/Head/consolearea.h"
+#include "Models/Head/htmltooltip.h"
+#include "Models/Head/listsshsession.h"
 #include<QThread>
 #endif
 
+
+MainWindow* MainWindow::mainwindow = nullptr;
+MainWindow* MainWindow::core() {
+    return mainwindow;
+}
 
 
 MainWindow::MainWindow(QWidget *parent)
@@ -46,40 +56,40 @@ MainWindow::MainWindow(QWidget *parent)
     , m_object(nullptr)
     , m_element(nullptr)
     , m_tab(nullptr)
+    , m_workingArea(nullptr)
+    , m_consoleArea(nullptr)
+    , m_listObj(nullptr)
+    , m_listssh(nullptr)
 {
     ui->setupUi(this);
+    mainwindow = this;
 
-    originalPos = ui->imagelabel->pos();
+    // originalPos =  m_workingArea->ui->area->pos();
     // Loading *loadingScreen = new Loading(this, this);
     // loadingScreen->ShowTimerWidget(4);
-    m_imageController = new ImageController(this);
-    m_imageController->setupHandAction(ui->actionhanddd, ui->imagelabel);
-    ui->verticalLayout->setAlignment(Qt::AlignTop);
-    ui->verticalLayout->setContentsMargins(0, 0, 0, 0);
-    ui->verticalLayout->setSpacing(2);
+    // m_imageController = new ImageController(this);
+    // m_imageController->setupHandAction(ui->actionhanddd,  m_workingArea->ui->area);
 
 
     // --- Для переноса объектов на поле
-    updateTimer = new QTimer(this);
-    connect(updateTimer, &QTimer::timeout, this, &MainWindow::updateFileList);
-    updateTimer->start(100);
+
     this->installEventFilter(this);
 
     m_tab = new ToolTabBar(this);
     ui->verticalLayout_6->addWidget(m_tab);
-    // ui->verticalLayout_7->setStretch(1,50);
-    // ui->verticalLayout_7->setStretch(0,1);
-    m_tab->show();
+    m_workingArea = new WorkingArea();
+    m_listObj = new ListObject();
+    m_listssh = new ListSshSession();
 
 #ifdef Q_OS_WIN
-    console = new KodoTerm(this);
-    QFont font("Consolas", 11);
-    font.setStyleHint(QFont::Monospace);
-    console->setProgram("cmd.exe");
-    console->setTheme(TerminalTheme::loadKonsoleTheme(":/KodoTermThemes/konsole/DarkPastels.colorscheme"));
-    console->setArguments(QStringList() << "/K" << "chcp" << "65001");
-    ui->horizontalLayout_6->addWidget(console);
-    console->setMinimumSize(600, 200);
+    // console = new KodoTerm(this);
+    // QFont font("Consolas", 11);
+    // font.setStyleHint(QFont::Monospace);
+    // console->setProgram("cmd.exe");
+    // console->setTheme(TerminalTheme::loadKonsoleTheme(":/KodoTermThemes/konsole/DarkPastels.colorscheme"));
+    // console->setArguments(QStringList() << "/K" << "chcp" << "65001");
+    // ui->horizontalLayout_6->addWidget(console);
+    // console->setMinimumSize(600, 200);
 #endif
 
 
@@ -103,7 +113,7 @@ void MainWindow::showEvent(QShowEvent *event)
 {
     QMainWindow::showEvent(event);
     if (!m_docksCreated) {
-        m_docksCreated = true;
+        m_consoleDock = nullptr;
         QTimer::singleShot(0, this, [this]() { createDocks(); });
     }
 }
@@ -117,8 +127,10 @@ void MainWindow::closeEvent(QCloseEvent* event)
     settings.beginGroup("MainWindow");
     settings.setValue("geometry", saveGeometry());
     if (m_dockManager) {
+        m_consoleDock = nullptr;
         settings.setValue("dockManagerState", m_dockManager->saveState());
     }
+    settings.setValue("tooltabbar", ui->tabcountry->isVisible());
 
     settings.endGroup();
     settings.sync();
@@ -130,52 +142,65 @@ void MainWindow::closeEvent(QCloseEvent* event)
 
 void MainWindow::createDocks()
 {
+    if (m_docksCreated) return;
+
+    m_docksCreated = true;
+
     if (!m_dockManager) {
         m_dockManager = new ads::CDockManager();
         m_dockManager->setStyleSheet(
-            "ads--CAutoHideTab { background-color: #ffeb99; color: #000000; }"
-            "ads--CAutoHideTab:hover, ads--CAutoHideTab:selected { background-color: #ffeb99; }"
+            "ads--CAutoHideTab { background-color: #e6d38a; color: #000000; }"
+            "ads--CAutoHideTab:hover { background-color: #ffeb99; }"
+            "ads--CAutoHideTab:selected { background-color: #ffeb99; }"
             "ads--CAutoHideSideBar { background-color: #2b2b2b; }"
             "ads--CDockAreaTitleBar { background-color: #ffeb99; color: #000000; }"
-            "ads--CDockWidgetTab { background-color: #ffeb99; color: #000000; }"
+            "ads--CDockWidgetTab { background-color: #e6d38a; color: #000000; }"
             "ads--CDockWidgetTab[activeTab=\"true\"] { background-color: #ffeb99; color: #000000; }");
     }
+
     ui->horizontalLayout->addWidget(m_dockManager);
-    auto* canvasDock = new ads::CDockWidget("Поле");
-    canvasDock->setObjectName("canvasDock");
-    canvasDock->setWidget(ui->imagelabel);
-    canvasDock->setFeature(ads::CDockWidget::DockWidgetClosable, false);
+
 
     m_objDock = new ads::CDockWidget("Список объектов");
-    m_objDock->setObjectName("objDock");
-    m_objDock->setWidget(ui->rightPanel_widget);
+    m_objDock->setObjectName("m_objDock");
+    m_objDock->setWidget(m_listObj);
     m_objDock->setFeature(ads::CDockWidget::DockWidgetClosable, false);
 
-    m_consoleDock = new ads::CDockWidget("Терминал");
-    m_consoleDock->setObjectName("consoleDock");
-    m_consoleDock->setWidget(ui->consoleWidget);
-    m_consoleDock->setFeature(ads::CDockWidget::DockWidgetClosable, true);
+    m_sshDock = new ads::CDockWidget("SSH Сессии");
+    m_sshDock->setObjectName("sshDock");
+    m_sshDock->setWidget(m_listssh);
+    m_sshDock->setFeature(ads::CDockWidget::DockWidgetClosable, false);
 
-    ads::CDockAreaWidget* canvasArea = m_dockManager->setCentralWidget(canvasDock);
+    m_consoleDock = nullptr;
+    m_consoleArea = new ConsoleArea(this, m_dockManager);
+    m_consoleArea->hide();
+
+    if (m_workingArea && m_workingArea->canvasArea)
+        m_workingArea->canvasArea->setObjectName("mainCanvasDock"); // нужен для save/restoreState
+    ads::CDockAreaWidget* canvasArea = m_dockManager->setCentralWidget(m_workingArea->canvasArea);
     if (canvasArea) {
-        m_dockManager->addDockWidget(ads::RightDockWidgetArea, m_objDock, canvasArea);
-        m_dockManager->addDockWidget(ads::BottomDockWidgetArea, m_consoleDock, canvasArea);
+        ads::CDockAreaWidget* objArea = m_dockManager->addDockWidget(ads::RightDockWidgetArea, m_objDock, canvasArea);
+        m_dockManager->addDockWidget(ads::LeftDockWidgetArea, m_sshDock);
     }
 
-    ui->horizontalLayout->addWidget(m_dockManager);
+
 
     QSettings settings;
     settings.beginGroup("MainWindow");
     if (settings.contains("geometry")) {
         restoreGeometry(settings.value("geometry").toByteArray());
     }
-
-    if (settings.contains("dockManagerState") && m_dockManager) {
-        m_dockManager->restoreState(settings.value("dockManagerState").toByteArray());
+    if (settings.contains("tooltabbar")) {
+        bool flag = settings.value("tooltabbar").toBool();
+        qDebug() << flag;
+        flag?  ui->tabcountry->show():ui->tabcountry->hide();
     }
-
+    if (settings.contains("dockManagerState")) {
+        if (!m_dockManager->restoreState(settings.value("dockManagerState").toByteArray())) {
+            qWarning() << "MainWindow: dockManagerState не восстановлен — используется раскладка по умолчанию";
+        }
+    }
     settings.endGroup();
-
 
 #ifdef Q_OS_WIN
     if (console)
@@ -199,9 +224,8 @@ void MainWindow::setEditorVisible(bool open)
 void MainWindow::restoreMainPanels()
 {
     if (m_objDock)
-        m_objDock->setWidget(ui->rightPanel_widget);
-    if (m_consoleDock)
-        m_consoleDock->setWidget(ui->consoleWidget);
+        m_objDock->setWidget(m_listObj);
+
     setEditorVisible(false);
 }
 
@@ -209,21 +233,21 @@ FileManager::RootObj tempData;
 
 // Логика отсвечивания
 void MainWindow::DrawClue(bool show) {
-    if (QVariantAnimation *oldAnim = ui->imagelabel->findChild<QVariantAnimation*>("borderAnim")) {
+    if (QVariantAnimation *oldAnim =  m_workingArea->ui->area->findChild<QVariantAnimation*>("borderAnim")) {
         delete oldAnim;
     }
 
-    int Alpha = ui->imagelabel->property("AlphaValue").isValid() ? ui->imagelabel->property("AlphaValue").toInt() : 0;
+    int Alpha = m_workingArea->ui->area->property("AlphaValue").isValid() ? m_workingArea->ui->area->property("AlphaValue").toInt() : 0;
     int targetAlpha = show ? 255 : 0;
 
     if (Alpha == targetAlpha) {
         if (!show) {
-            if (QLabel *lbl = ui->imagelabel->findChild<QLabel*>("hintLabel")) delete lbl;
+            if (QLabel *lbl =  m_workingArea->ui->area->findChild<QLabel*>("hintLabel")) delete lbl;
         }
         return;
     }
 
-    QVariantAnimation *anim = new QVariantAnimation(ui->imagelabel);
+    QVariantAnimation *anim = new QVariantAnimation(m_workingArea->ui->area);
     anim->setObjectName("borderAnim");
     anim->setDuration(300);
     anim->setStartValue(Alpha);
@@ -232,224 +256,52 @@ void MainWindow::DrawClue(bool show) {
 
     QObject::connect(anim, &QVariantAnimation::valueChanged, this, [this](const QVariant& value) {
         int alpha = value.toInt();
-        ui->imagelabel->setProperty("AlphaValue", alpha);
+        m_workingArea->ui->area->setProperty("AlphaValue", alpha);
 
-        QLabel *lbl = ui->imagelabel->findChild<QLabel*>("hintLabel");
+        QLabel *lbl =  m_workingArea->ui->area->findChild<QLabel*>("hintLabel");
 
         if (alpha == 0) {
             if (lbl) delete lbl;
         } else {
             if (!lbl) {
-                lbl = new QLabel(ui->imagelabel);
+                lbl = new QLabel( m_workingArea->ui->area);
                 lbl->setObjectName("hintLabel");
                 lbl->setAlignment(Qt::AlignCenter);
-                lbl->setText("Необходимо перенести для создания объекта");
+                lbl->setText("Необходимо нажать левую кнопку мыши для создания объекта");
                 lbl->setAttribute(Qt::WA_TransparentForMouseEvents);
             }
 
-            lbl->setGeometry(ui->imagelabel->rect());
+            lbl->setGeometry( m_workingArea->ui->area->rect());
 
             QString style = QString(
                                 "QLabel {"
                                 "  border: 3px dashed rgba(128, 128, 128, %1);"
                                 "  background-color: rgba(128, 128, 128, %2);"
-                                "  color: rgba(255, 255, 255, %1);"
+                                "  color: #757678;"
                                 "  font-weight: bold;"
                                 "  font-size: 14pt;"
                                 "}"
                                 ).arg(alpha).arg((30 * alpha) / 255);
 
             lbl->setStyleSheet(style);
+            lbl->raise();
             lbl->show();
         }
     });
 
     QObject::connect(anim, &QVariantAnimation::finished, this, [this, show]() {
         if (!show) {
-            if (QLabel *lbl = ui->imagelabel->findChild<QLabel*>("hintLabel")) delete lbl;
-            ui->imagelabel->setProperty("AlphaValue", 0);
+            if (QLabel *lbl = m_workingArea->ui->area->findChild<QLabel*>("hintLabel")) delete lbl;
+            m_workingArea->ui->area->setProperty("AlphaValue", 0);
         }
     });
 
     anim->start(QAbstractAnimation::DeleteWhenStopped);
 }
-bool MainWindow::eventFilter(QObject* obj, QEvent* event) {
-
-    QMouseEvent* mouseEvent = static_cast<QMouseEvent*>(event);
-
-    if (event->type() == QEvent::MouseButtonRelease && mouseEvent->button() == Qt::LeftButton) {
-        QPoint globalPos = QCursor::pos();
-        QPoint localPos = ui->imagelabel->mapFromGlobal(globalPos);
-        DrawClue(false);
-        if (ui->imagelabel->rect().contains(localPos) && btnPressed && activeBtnIndex != -1) {
-            if (statusActivWidget) {
-                tracer_file(ui->imagelabel, tempData);
-                tempData = FileManager::RootObj{};
-                statusActivWidget = false;
-            }
-            btnPressed = false;
-            activeBtnIndex = -1;
-            return true;
-        }
-        btnPressed = false;
-        activeBtnIndex = -1;
-    }
-
-    return QMainWindow::eventFilter(obj, event);
-}
 
 
 
-void MainWindow::updateFileList() {
-    QString buttonStyle =
-        "QPushButton {"
-        "  background-color: #868789;"
-        "  border: 1px solid #757678;"
-        "  border-radius: 4px;"
-        "  text-align: left;"
-        "  padding: 6px 12px;"
-        "  font-size: 14px;"
-        "  font-weight: bold;"
-        "  color: #FFFFFF;"
-        "}"
-        "QPushButton:hover {"
-        "  background-color: #757678;"
-        "}"
-        "QPushButton:pressed {"
-        "  background-color: #636466;"
-        "}";
-    if (m_filemanager.ObjDataCount > lastObjDataCount) {
-        for (int i = lastObjDataCount; i < m_filemanager.ObjDataCount; ++i) {
-            QString name = "    " + m_filemanager.ObjectList[i].fileName + " | # " + QString::number(i + 1);
-            QString filePath = m_filemanager.ObjectList[i].filePath;
-            QPushButton* btn = new QPushButton(name);
-            btn->setFixedHeight(60);
-            btn->setStyleSheet(buttonStyle);
-            btn->setContextMenuPolicy(Qt::CustomContextMenu);
-            if (m_filemanager.ObjectList[i].type == Executable) {
-                btn->setIcon(QIcon(":/source/img/ocircle.png"));
-                btn->setToolTip("Исполняемый файл");
-            }
-            else if (m_filemanager.ObjectList[i].type == Side) {
-                btn->setIcon(QIcon(":/source/img/bcircle.png"));
-                btn->setToolTip("Внешний файл");
-            }
-            QMenu* menu = new QMenu(btn);
-            QAction* delAction = menu->addAction("Закрыть");
 
-            connect(delAction, &QAction::triggered, this, [this, btn]() {
-                int actualIndex = ui->verticalLayout_4->indexOf(btn);
-                if (actualIndex != -1) {
-                    ui->verticalLayout_4->removeWidget(btn);
-                    btn->deleteLater();
-                    m_filemanager.DelObject(actualIndex);
-                    for (int idx = 0; idx < ui->verticalLayout_4->count(); ++idx) {
-                        QPushButton* remainingBtn = qobject_cast<QPushButton*>(ui->verticalLayout_4->itemAt(idx)->widget());
-                        if (remainingBtn) {
-                            QString text = remainingBtn->text();
-                            if (text.contains(" | # ")) {
-                                QString baseName = text.split(" | # ").first();
-                                remainingBtn->setText(baseName + " | # " + QString::number(idx + 1));
-                            }
-                        }
-                    }
-                    lastObjDataCount = m_filemanager.ObjectList.size();
-                }
-            });
-
-            connect(btn, &QPushButton::customContextMenuRequested, [menu](const QPoint&) {
-                menu->exec(QCursor::pos());
-            });
-            Type type = m_filemanager.ObjectList[i].type;
-            connect(btn, &QPushButton::pressed, this, [this, btn, name, filePath, type]() {
-                statusActivWidget = true;
-                if (tempData.fileName.isEmpty()) {
-                    qDebug() << "Запись пустая";
-                }
-                tempData = {name, filePath, type};
-                btnPressed = true;
-                DrawClue(true);
-                activeBtnIndex = ui->verticalLayout_4->indexOf(btn);
-            });
-
-            int insertIndex = 0;
-            for (int idx = 0; idx < ui->verticalLayout_4->count(); ++idx) {
-                QWidget* w = ui->verticalLayout_4->itemAt(idx)->widget();
-                if (w && w->objectName() == "ProjectPanel") {
-                    break;
-                }
-                insertIndex++;
-            }
-            ui->verticalLayout_4->insertWidget(insertIndex, btn);
-        }
-        lastObjDataCount = m_filemanager.ObjDataCount;
-    }
-
-    if (m_filemanager.ProjDataCount > lastProjDataCount) {
-        for (int p = lastProjDataCount; p < m_filemanager.ProjDataCount; ++p) {
-            const auto& proj = m_filemanager.ProjectList[p];
-
-            QWidget* projPanel = new QWidget();
-            projPanel->setObjectName("ProjectPanel");
-            projPanel->setStyleSheet(
-                "QWidget#ProjectPanel {"
-                "  background-color: #B5B0A5;" /* Плотный серый с мягким теплым подтоном */
-                "  border: 1px solid #9E998F;"
-                "  border-radius: 6px;"
-                "}"
-                );
-
-            QVBoxLayout* projLayout = new QVBoxLayout(projPanel);
-            projLayout->setContentsMargins(15, 15, 15, 15);
-            projLayout->setSpacing(5);
-
-            QLabel* titleLabel = new QLabel(proj.projName);
-            titleLabel->setStyleSheet("background-color: transparent; border: none; font-size: 15px; font-weight: bold; color: #2C2C2C;");
-            projLayout->addWidget(titleLabel);
-
-
-            QWidget* buttonsContainer = new QWidget();
-            buttonsContainer->setStyleSheet("border: none; background-color: transparent;");
-
-            QVBoxLayout* buttonsLayout = new QVBoxLayout(buttonsContainer);
-            buttonsLayout->setContentsMargins(15, 5, 0, 5);
-            buttonsLayout->setSpacing(10);
-
-            for (size_t o = 0; o < proj.objList.size(); ++o) {
-                const auto& subObj = proj.objList[o];
-                QString subName = subObj.fileName + " [P]";
-                QString subPath = subObj.filePath;
-
-                QPushButton* subBtn = new QPushButton(subName);
-                subBtn->setFixedHeight(40);
-                subBtn->setStyleSheet(buttonStyle); // Тот же стиль кнопок
-                if (subObj.type == Executable) {
-                    subBtn->setIcon(QIcon(":/source/img/ocircle.png"));
-                    subBtn->setToolTip("Исполняемый файл");
-                }
-                else if (subObj.type == Side) {
-                    subBtn->setIcon(QIcon(":/source/img/bcircle.png"));
-                    subBtn->setToolTip("Внешний файл");
-                }
-                Type type = subObj.type;
-                connect(subBtn, &QPushButton::pressed, this, [this, o, subName, subPath, type]() {
-                    statusActivWidget = true;
-                    if (tempData.fileName.isEmpty()) {
-                        qDebug() << "Запись пустая";
-                    }
-                    tempData = {subName, subPath, type};
-                    btnPressed = true;
-                    activeBtnIndex = static_cast<int>(o);
-                });
-
-                buttonsLayout->addWidget(subBtn);
-            }
-            projLayout->addWidget(buttonsContainer);
-            ui->verticalLayout_4->addWidget(projPanel);
-        }
-        lastProjDataCount = m_filemanager.ProjDataCount;
-    }
-}
 
 
 
@@ -467,19 +319,37 @@ void MainWindow::on_action_11_triggered() {
 
 void MainWindow::tracer_file(QWidget* parent,  FileManager::RootObj obj) {
     if (!parent) return;
-    qDebug() << obj.type;
-    if (obj.type == Executable) {
+
+    switch (obj.type) {
+    case FileManager::Executable: {
         ExecutableObjects *exe = new ExecutableObjects(obj, this);
         exe->setParent(parent);
         exe->setGeometry(10, 10, 200, 100);
         exe->show();
         exe->setupCanvas();
+        break;
     }
-    else if (obj.type == Side) {
+
+    case FileManager::Side: {
         SideObjects *side = new SideObjects(parent, this, obj);
         side->setGeometry(10, 10, 200, 100);
         side->show();
+        break;
     }
+
+    case FileManager::Macros: {
+        Macros *macro = new Macros(obj, nullptr, this);
+        m_workingArea->AddWidget(macro,
+                                 macro->getRObj().fileName,":/source/img/page_white_c.png",
+                                 macro->getRObj().filePath,
+                                 true);
+        break;
+    }
+
+    default:
+        break;
+    }
+
 }
 
 void MainWindow::catchTarget( const FileManager::RootObj &obj, QWidget *parent) {
@@ -498,7 +368,7 @@ void MainWindow::on_copy_action_triggered()
     QString temp =  m_obj.fileName;
     m_obj.fileName=+ " Копия";
     if (m_obj.fileName != temp) {
-        tracer_file(ui->imagelabel, m_obj);
+        tracer_file( m_workingArea->ui->area, m_obj);
         m_obj.fileName = temp;
     }
 }
@@ -511,25 +381,26 @@ void MainWindow::on_forward_action_triggered()
     }
     else {
         Notify *notify = new Notify();
-        notify->Show("Ошибка", "Объект не найден !", 3, ui->imagelabel);
+        notify->Show("Ошибка", "Объект не найден !", 3,  m_workingArea->ui->area);
     }
 }
 
 void MainWindow::on_back_action_triggered()
 {
+
     if (m_target) {
         m_target->lower();
     }
     else {
         Notify *notify = new Notify();
-        notify->Show("Ошибка", "Объект не найден !", 3, ui->imagelabel);
+        notify->Show("Ошибка", "Объект не найден !", 3,  m_workingArea->ui->area);
     }
 }
 
 
 void MainWindow::on_clear_action_triggered()
 {
-    QList<QWidget*> children = ui->imagelabel->findChildren<QWidget*>();
+    QList<QWidget*> children =  m_workingArea->ui->area->findChildren<QWidget*>();
     for (QWidget* child : children) {
         child->close();
         child->deleteLater();
@@ -537,7 +408,7 @@ void MainWindow::on_clear_action_triggered()
     m_obj = FileManager::RootObj();
     m_target = nullptr;
     Notify *notify = new Notify();
-    notify->Show("Отчистка", "Все объекты и элементы удалены !", 3 ,ui->imagelabel);
+    notify->Show("Отчистка", "Все объекты и элементы удалены !", 3 , m_workingArea->ui->area);
 
 }
 

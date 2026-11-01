@@ -1,0 +1,10 @@
+/home/subbota_admin/Документы/RootX/build/Desktop-Debug/CMakeFiles/RootX.dir
+/home/subbota_admin/Документы/RootX/build/Desktop-Debug/CMakeFiles/RootX_qmlimportscan.dir
+/home/subbota_admin/Документы/RootX/build/Desktop-Debug/CMakeFiles/edit_cache.dir
+/home/subbota_admin/Документы/RootX/build/Desktop-Debug/CMakeFiles/rebuild_cache.dir
+/home/subbota_admin/Документы/RootX/build/Desktop-Debug/CMakeFiles/list_install_components.dir
+/home/subbota_admin/Документы/RootX/build/Desktop-Debug/CMakeFiles/install.dir
+/home/subbota_admin/Документы/RootX/build/Desktop-Debug/CMakeFiles/install/local.dir
+/home/subbota_admin/Документы/RootX/build/Desktop-Debug/CMakeFiles/install/strip.dir
+/home/subbota_admin/Документы/RootX/build/Desktop-Debug/CMakeFiles/RootX_autogen_timestamp_deps.dir
+/home/subbota_admin/Документы/RootX/build/Desktop-Debug/CMakeFiles/RootX_autogen.dir

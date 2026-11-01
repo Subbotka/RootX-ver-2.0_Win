@@ -15,13 +15,13 @@ class ToolTabBar : public QWidget
 public:
     explicit ToolTabBar(MainWindow *mainwindow = nullptr, QWidget *parent = nullptr);
     ~ToolTabBar();
-
+    MainWindow *m_mainwindow;
+    Ui::ToolTabBar *ui;
 private slots:
     void on_tabWidget_tabBarClicked(int index);
 
 private:
-    Ui::ToolTabBar *ui;
-    MainWindow *m_mainwindow;
+
     BaseMenu *m_menu;
 };
 

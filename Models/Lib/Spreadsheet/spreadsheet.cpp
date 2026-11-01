@@ -193,7 +193,7 @@ void SpreadSheet::selectColor()
 #include "Models/Head/mainwindow.h"
 void SpreadSheet::CreateObject() {
     if (table && selectedItem && table->selectionModel()->hasSelection()) {
-        m_sideobj->m_mainwindow->m_filemanager.CreateFolder(m_sideobj->m_obj.filePath);
+        m_sideobj->m_mainwindow->m_filemanager.CreateFolder(m_sideobj->getRObj().filePath);
     }
 }
 

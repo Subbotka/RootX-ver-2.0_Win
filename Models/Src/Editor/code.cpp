@@ -1,8 +1,7 @@
 #include "Models/Head/editor.h"
-#include "Models/Head/executableobjects.h"
-#include "Models/Head/mainwindow.h"
 #include "ui_mainwindow.h"
 #include "ui_editor.h"
+#include "Models/Lib/QAdvanceddocking/DockManager.h"
 #include <QPushButton>
 #include <QToolButton>
 #include "Models/Head/notify.h"
@@ -59,21 +58,13 @@
 #include <sstream>
 #include <QSet>
 #include <QStringList>
-#include <memory>
-#include <vector>
 #include <algorithm>
 #include <cctype>
 #include <cstring>
-#include "Models/Lib/flowlayout.h"
-#include "Models/Lib/QAdvanceddocking/DockManager.h"
-#include "Models/Lib/QAdvanceddocking/DockAreaWidget.h"
-#include "Models/Lib/QPropertybrowser/qtpropertymanager.h"
-#include "Models/Lib/QPropertybrowser/qtvariantproperty.h"
-#include "Models/Lib/QPropertybrowser/qttreepropertybrowser.h"
 #include <QUrl>
 #include <QUrlQuery>
 #include <QRegularExpression>
-#include "TMultiGraph.h"
+
 
 #define COLREF(r, g, b) ((long)((r) | ((g) << 8) | ((b) << 16)))
 
@@ -395,12 +386,18 @@ bool Editor::canEditObject(TObject *obj) {
 	return obj->InheritsFrom("TH1") || obj->InheritsFrom("TGraph") ||
 	       obj->InheritsFrom("TF1") || obj->InheritsFrom("TTree") ||
 	       obj->InheritsFrom("TCanvas") || obj->InheritsFrom("TBox") ||
-	       obj->InheritsFrom("TEllipse") || obj->InheritsFrom("TText");
+           obj->InheritsFrom("TEllipse") || obj->InheritsFrom("TText");
 }
 
 void Editor::setupCodeEditor(TObject *robj) {
 	qDebug() << "[CODE] setupCodeEditor begin";
 	if (!robj) return;
+
+	// «Макрос» показываем только после выбора объекта в дереве
+	if (codeDock)
+		codeDock->toggleView(true);
+
+
 	if (codeEditor) {
 		ui->verticalLayout_9->removeWidget(codeEditor);
 		codeEditor->deleteLater();

@@ -37,7 +37,7 @@ void ToolTabBar::on_tabWidget_tabBarClicked(int index)
                 m_menu = nullptr;
             }
 
-            m_menu = new BaseMenu(m_mainwindow);
+            m_menu = new BaseMenu(nullptr, this);
             ui->horizontalLayout_2->addWidget(m_menu);
             QPoint startPos(-m_menu->width(), 0);
             QPoint endPos(0, 0);

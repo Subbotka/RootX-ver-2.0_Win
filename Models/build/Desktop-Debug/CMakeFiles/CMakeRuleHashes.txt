@@ -1,0 +1,6 @@
+# Hashes of file build rules.
+45456f9ce84a7ec378bc472a3f4cb15c .qt/qml_imports/RootX_build.cmake
+a72a79463f00988d71b5e54f5697108f CMakeFiles/RootX_autogen
+a72a79463f00988d71b5e54f5697108f CMakeFiles/RootX_qmlimportscan
+c4d9713bd43786a010655119fa034b9d RootX_autogen/EWIEGA46WW/qrc_rec.cpp
+18704b74a6b1504d49f0e3e6dc8a2328 RootX_autogen/timestamp
