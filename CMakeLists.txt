@@ -31,6 +31,9 @@ find_package(Qt6 REQUIRED COMPONENTS Widgets WebEngineCore WebEngineWidgets Conc
 
 set(PROJECT_SOURCES
     main.cpp
+
+    Models/Head/rootpropertyextractor.cpp
+
     Models/Lib/draggablewidget.cpp
     Models/Lib/draggablewidget.h
     Models/Lib/flowlayout.cpp
@@ -54,6 +57,7 @@ set(PROJECT_SOURCES
     Models/Src/Editor/tree.cpp
     Models/Src/Editor/property.cpp
 
+    Models/Head/rootpropertyextractor.h
     Models/Head/mainwindow.h
     Models/Head/basemenu.h
     Models/Head/executableobjects.h
@@ -90,6 +94,7 @@ qt_add_executable(RootX
     Models/Lib/Spreadsheet/spreadsheetitem.h
     Models/Lib/TCanvasWidget.h
     Models/Lib/TCanvasWidget.cpp
+    Models/Head/rootpropertyextractor.h Models/Head/rootpropertyextractor.cpp
 
 
 )

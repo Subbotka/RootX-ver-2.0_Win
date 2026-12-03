@@ -1,3 +1,4 @@
+#include "Models/Head/rootpropertyextractor.h"
 #include "Models/Head/editor.h"
 #include "Models/Head/executableobjects.h"
 #include "Models/Head/mainwindow.h"
@@ -84,6 +85,22 @@
 #include "TMultiGraph.h"
 
 namespace {
+
+QString formatPropertyValue(const QVariant &value){
+    switch (value.typeId()){
+        case QMetaType::Bool:
+            return value.toBool() ? "True" : "False";
+        case QMetaType::Double:
+        case QMetaType::Float:
+            return QString::number(value.toDouble(), 'g', 6);
+        case QMetaType::QString:{
+            const QString str = value.toString().trimmed();
+            return !str.isEmpty() ? str : "-";
+        }
+        default:
+            return value.toString();
+    }
+}
 
 class PropertyNameEdit : public QLineEdit
 {
@@ -275,12 +292,17 @@ void Editor::setupEditor(TObject *robj)
         m_variantFactory->deleteLater(); // ИСПРАВЛЕНО: удаляем старую фабрику, чтобы не копилась память
         m_variantFactory = nullptr;
     }
-
+    if (m_nameObjProp){
+        m_nameObjProp = nullptr;
+    }
+    if (mainProp){
+        mainProp = nullptr;
+    }
 
     // 2. Создаем менедер и фабрику заново
     m_variantManager = new QtVariantPropertyManager(this);
-    auto *nameFactory = new DeferredVariantEditorFactory(this);
-    m_variantFactory = nameFactory;
+    // НИНАДА auto *nameFactory = new DeferredVariantEditorFactory(this);  -  убрал, для реализации redonly
+    // НИНАДА m_variantFactory = nameFactory;  -  убрал, для реализации redonly
 
     // 3. Создаем контейнер и разметку
     editorPropety = new QWidget(this);
@@ -290,25 +312,44 @@ void Editor::setupEditor(TObject *robj)
 
 
     QtTreePropertyBrowser *propertyBrowser = new QtTreePropertyBrowser(editorPropety);
-    propertyBrowser->setFactoryForManager(m_variantManager, m_variantFactory);
+    /*propertyBrowser->setFactoryForManager(m_variantManager, m_variantFactory);*/   // -  убрал, для реализации redonly
     propertyBrowser->setPropertiesWithoutValueMarked(true); // Чтобы группы выделялись жирным
     verticalLay->addWidget(propertyBrowser);
 
-    mainProp = m_variantManager->addProperty(QtVariantPropertyManager::groupTypeId(), "Основное");
+    /*mainProp = m_variantManager->addProperty(QtVariantPropertyManager::groupTypeId(), "Основное");
     m_nameObjProp = m_variantManager->addProperty(QVariant::String, "Название объекта");
     {
         const QSignalBlocker blocker(m_variantManager);
         m_nameObjProp->setValue(QString::fromStdString(robj->GetName()));
     }
-    nameFactory->configure(m_nameObjProp, [this](QtProperty *p, const QVariant &v) { onPropertyValueChanged(p, v); });
+    // НИНАДА nameFactory->configure(m_nameObjProp, [this](QtProperty *p, const QVariant &v) { onPropertyValueChanged(p, v); });  -  убрал, для реализации redonly
 
     mainProp->addSubProperty(m_nameObjProp);
 
     propertyBrowser->addProperty(mainProp);
 
+ЗАМЕНЯЮ ЦИКЛОМ НИЖЕ
+*/
 
+// воспроизвожу цикл для добавления в проперти браузер, ЙОУ
+    RootPropertyExtractor obj;
+    obj.extract(robj);
+    const QList<PropertyItem>& localList = obj.getProperties();
+    QHash<QString, QtProperty*> groups;
+    for (const auto& el : localList) {
+        auto* container = groups.value(el.category);
+        if(!container){
+            container = m_variantManager->addProperty(QtVariantPropertyManager::groupTypeId(), el.category);
+            groups.insert(el.category, container);
+            propertyBrowser->addProperty(container);
+        }
+        auto* newProperty = m_variantManager->addProperty(QMetaType::QString, el.name);
+        newProperty->setValue(formatPropertyValue(el.value));
 
+        container->addSubProperty(newProperty);
+    }
 
+// ВСЁ
     if (!m_editorDock) {
         m_editorDock = new ads::CDockWidget("Редактировать");
         m_editorDock->setObjectName("editorDock");
