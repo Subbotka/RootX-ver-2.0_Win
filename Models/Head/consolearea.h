@@ -34,7 +34,8 @@ private:
     ads::CDockManager* resolveDockManager(ads::CDockWidget* targetConsoleDock) const;
     Ui::ConsoleArea *ui;
     ads::CDockManager* m_dockManager;
-
+protected:
+    bool eventFilter(QObject *watched, QEvent *event) override;
 };
 
 #endif // CONSOLEAREA_H

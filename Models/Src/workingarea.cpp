@@ -68,8 +68,6 @@ bool WorkingArea::isOpenedPage(const QString& objname) {
 }
 
 void WorkingArea::ClosePage(const QString& objname) {
-    // Закрывает вкладку по её objectName (используется редактором SSH-сессий).
-
     QMap<QString, ads::CDockWidget*> allDocks = m_dockManager->dockWidgetsMap();
     ads::CDockWidget* dockPage = allDocks.value(objname, nullptr);
 

@@ -286,7 +286,8 @@ void Editor::setupEditor(TObject *robj)
     m_nameObjProp = m_variantManager->addProperty(QVariant::String, "Название объекта");
     {
         const QSignalBlocker blocker(m_variantManager);
-        m_nameObjProp->setValue(QString::fromStdString(robj->GetName()));
+        const char *objName = robj->GetName();
+        m_nameObjProp->setValue(objName ? QString::fromUtf8(objName) : QString());
     }
     nameFactory->configure(m_nameObjProp, [this](QtProperty *p, const QVariant &v) { onPropertyValueChanged(p, v); });
 
@@ -451,7 +452,8 @@ void Editor::onPropertyValueChanged(QtProperty *property, const QVariant &value)
     }
 
     qDebug() << "[PROP] имя изменено:" << oldName << "->" << newName;
-    (new Notify())->Show("Переименование", QString("Объект переименован:\n%1 -> %2").arg(oldName, newName), 4, this);
+    Notify::Show("Переименование", QString("Объект переименован:\n%1 -> %2").arg(oldName, newName), Notify::Ok, 4000);
+
 }
 
 

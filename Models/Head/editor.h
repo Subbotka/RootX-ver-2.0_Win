@@ -10,6 +10,7 @@
 #include "Models/Lib/QAdvanceddocking/DockAreaWidget.h"
 #include "Models/Lib/QPropertybrowser/qtvariantproperty.h"
 #include "Models/Head/Object/executableobjects.h"
+#include "Models/Head/codearea.h"
 
 class MainWindow;
 class TObject;
@@ -39,10 +40,6 @@ private slots:
     void on_add_button_clicked();
     void on_update_button_clicked();
     void on_lockcode_button_clicked();
-    void onCharAdded(int ch);
-    void updateBrackets();
-    void updateLineNumberWidth();
-    void restyle(long upTo);
     void onPropertyValueChanged(QtProperty *property, const QVariant &value);
 
     void on_savebutton_clicked();
@@ -52,6 +49,7 @@ private:
     ExecutableObjects *exeobj;
     struct Item {
         QString name;
+        QString desc;
         QString iconPath;
         std::function<void(TFile*, const QString&)> createAction;
     };
@@ -62,9 +60,11 @@ private:
     QVector<Item> itemsGistogram;
     QVector<Item> itemsGraph;
     QVector<Item> itemsShapes;
+    QVector<Item> itemsСontainer;
     QVector<Category> category;
     void initData();
     void AddCategotyList();
+    void setupLoadingTree(bool flag);
     void setupTree();
     void saveDockState();
     void applyDefaultDockSizes(bool force = false);
@@ -76,9 +76,11 @@ private:
     bool canDrawinCanvas(TObject *obj);
     TObject *findObjectOwnerPad(TObject *obj);
     TObject *getCanvas(TObject *obj);
+
+    QThread *theard_addObjectTree = nullptr;
     QtVariantPropertyManager *m_variantManager = nullptr;
     QtVariantEditorFactory   *m_variantFactory  = nullptr;
-    ScintillaEdit *codeEditor;
+    CodeArea *codeEditor;
     TObject *drawobj;
     TFile *m_openFile;
     QTreeWidgetItem *m_currentTreeItem = nullptr;

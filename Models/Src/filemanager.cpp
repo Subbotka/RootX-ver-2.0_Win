@@ -18,7 +18,6 @@
 
 namespace {
 
-// Имя папки проекта для каждого типа объекта.
 QString projectCategoryForType(FileManager::Type type)
 {
     switch (type) {
@@ -33,8 +32,7 @@ QString projectCategoryForType(FileManager::Type type)
     }
 }
 
-// Рядом с .json всегда должны существовать папки категорий.
-// Если их нет — создаём.
+
 bool ensureProjectFolders(const QString& projectDirPath)
 {
     if (projectDirPath.isEmpty())
@@ -448,7 +446,6 @@ void FileManager::AddProject(const QString& projectPath) {
     if (!ensureProjectFolders(QFileInfo(jsonFile).absolutePath()))
         qWarning() << "AddProject: не удалось создать папки категорий для" << jsonFile;
 
-    // Дальше работаем с абсолютным путём, чтобы сравнение проектов было надёжным.
     jsonFile = QFileInfo(jsonFile).absoluteFilePath();
     const QString cleanJsonPath = QDir::cleanPath(jsonFile);
     for (const RootProj& project : ProjectList) {
@@ -531,6 +528,7 @@ void FileManager::AddProject(const QString& projectPath) {
     }
 
     ProjectList.push_back(newProject);
+    watcher->addPath(jsonFile);
     ProjDataCount = static_cast<int>(ProjectList.size());
     ++Revision;
 }

@@ -45,6 +45,7 @@ set(PROJECT_SOURCES
     Models/Src/listobject.cpp
     Models/Src/listsshsession.cpp
     Models/Src/editorsshsession.cpp
+    Models/Src/codearea.cpp
 
     Models/Ui/workingarea.ui
     Models/Head/workingarea.h
@@ -82,6 +83,7 @@ set(PROJECT_SOURCES
     Models/Head/tooltabbar.h
     Models/Head/htmltooltip.h
     Models/Head/consoleArea.h
+    Models/Head/codearea.h
     Models/Head/listobject.h
     Models/Head/listsshsession.h
     Models/Head/editorsshsession.h
@@ -101,6 +103,7 @@ qt_add_executable(RootX
     MANUAL_FINALIZATION
     ${PROJECT_SOURCES}
     rec.qrc
+    app.rc
     Models/Lib/Spreadsheet/printview.cpp
     Models/Lib/Spreadsheet/printview.h
     Models/Lib/Spreadsheet/spreadsheet.cpp
@@ -119,6 +122,8 @@ qt_add_executable(RootX
     Models/Lib/sshcontroller.h
 
     Models/Lib/sshmanager.ui
+
+
 
 )
 set_property(TARGET RootX PROPERTY QT_QML_MODULE_NO_IMPORT_SCAN TRUE)
@@ -202,3 +207,6 @@ install(TARGETS RootX
 )
 
 qt_finalize_executable(RootX)
+
+add_subdirectory(RootExtensionLauncher)
+add_subdirectory(RootExtensionHelper)

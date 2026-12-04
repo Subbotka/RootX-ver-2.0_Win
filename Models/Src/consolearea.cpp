@@ -15,6 +15,7 @@ ConsoleArea::ConsoleArea(QWidget *parent, ads::CDockManager* dockManager)
 {
     ui->setupUi(this);
     ads::CDockManager::setConfigFlag(ads::CDockManager::AlwaysShowTabs, true);
+
 }
 
 ads::CDockManager* ConsoleArea::resolveDockManager(ads::CDockWidget* targetConsoleDock) const {
@@ -23,6 +24,15 @@ ads::CDockManager* ConsoleArea::resolveDockManager(ads::CDockWidget* targetConso
     if (targetConsoleDock)
         return targetConsoleDock->dockManager();
     return nullptr;
+}
+// Заглушка. Нужна для того, чтобы пользователь не мог работать с откладкой. Только копирование
+bool ConsoleArea::eventFilter(QObject *watched, QEvent *event) {
+    if (watched == postponement) {
+        if (event->type() == QEvent::KeyPress || event->type() == QEvent::KeyRelease) {
+            return true;
+        }
+    }
+    return QObject::eventFilter(watched, event);
 }
 
 void ConsoleArea::CreatePost(const QString &filePath, ads::CDockWidget* targetConsoleDock) {
@@ -52,8 +62,9 @@ void ConsoleArea::CreatePost(const QString &filePath, ads::CDockWidget* targetCo
     postPage->setObjectName("postPageDock");
 
     postponement = new KodoTerm(this);
+    postponement->installEventFilter(this);
     postponement->setProgram(pathProcess);
-    postponement->setDisabled(true);
+    postponement->setFocusPolicy(Qt::NoFocus);
 
     QFont font("Consolas", 11);
     font.setStyleHint(QFont::Monospace);

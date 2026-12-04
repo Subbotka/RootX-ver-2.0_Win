@@ -3,42 +3,73 @@
 
 #include <QWidget>
 #include <QString>
-#include <QTimer>
 #include <QLabel>
 #include <QPushButton>
-#include <QResizeEvent>
+#include <QFrame>
+#include <QScrollArea>
+#include <QTimer>
+#include <QPropertyAnimation>
+#include <QList>
+#include <QEvent>
+#include <QPixmap>
+#include <QIcon>
 
-class Notify : public QWidget
-{
+class Notify : public QWidget {
     Q_OBJECT
 
 public:
-    Notify(QWidget *parent = nullptr);
-    void Show(const QString &title, const QString &maintext, int time, QWidget *parent = nullptr);
+    enum  Type {
+        Ok,
+        Error,
+        Warning
+    };
+
+    static void Show(const QString &title,
+                     const QString &text,
+                     Type type = Type::Ok,
+                     int lifetimeMs = 4000);
 
 protected:
-    void paintEvent(QPaintEvent *event) override;
-    void resizeEvent(QResizeEvent *event) override;
-
-private slots:
-    void updateProgress();
-    void updateProgressBarWidth();
-    void hideNotification();
-    void copyToClipboard();
+    bool eventFilter(QObject *watched, QEvent *event) override;
 
 private:
-    QLabel *m_titleLabel;
-    QLabel *m_textLabel;
+    explicit Notify(const QString &title,
+                    const QString &text,
+                    Type type,
+                    int lifetimeMs);
+    ~Notify() override;
+
+    void initUi();
+    void applyStyles();
+    void copyToClipboard();
+
+    QIcon renderBadgeIcon() const;
+    QIcon renderActionIcon(bool isCopyIcon, bool copiedState = false) const;
+
+    void startShowAnimation();
+    void startCloseAnimation();
+
+    static void updatePositions();
+    static QList<Notify*> s_activeNotifications;
+
+    QString m_titleText;
+    QString m_mainText;
+    Type m_type;
+    int m_lifetimeMs;
+    int m_remainingMs;
+    bool m_isClosing = false;
+
+    QFrame *m_container;
     QLabel *m_iconLabel;
-    QWidget *m_progressBar;
-    QPushButton *m_copyButton;
+    QLabel *m_titleLabel;
+    QScrollArea *m_bodyScroll;
+    QLabel *m_bodyLabel;
+    QPushButton *m_copyBtn;
+    QPushButton *m_closeBtn;
 
-    int m_duration;
-    int m_remaining;
-    QTimer *m_timer;
-
-    int m_posX;
-    int m_posY;
+    QTimer *m_lifeTimer;
+    QPropertyAnimation *m_fadeAnim;
+    QPropertyAnimation *m_moveAnim;
 };
 
-#endif
+#endif // NOTIFY_H

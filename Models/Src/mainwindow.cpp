@@ -169,7 +169,7 @@ void MainWindow::createDocks()
     m_sshDock = new ads::CDockWidget("SSH Сессии");
     m_sshDock->setObjectName("sshDock");
     m_sshDock->setWidget(m_listssh);
-    m_sshDock->setFeature(ads::CDockWidget::DockWidgetClosable, false);
+
 
     m_consoleDock = nullptr;
     m_consoleArea = new ConsoleArea(this, m_dockManager);
@@ -380,8 +380,7 @@ void MainWindow::on_forward_action_triggered()
         m_target->raise();
     }
     else {
-        Notify *notify = new Notify();
-        notify->Show("Ошибка", "Объект не найден !", 3,  m_workingArea->ui->area);
+        Notify::Show("Ошибка", "Произошла ошибка: Объект не найден",  Notify::Error);
     }
 }
 
@@ -392,8 +391,7 @@ void MainWindow::on_back_action_triggered()
         m_target->lower();
     }
     else {
-        Notify *notify = new Notify();
-        notify->Show("Ошибка", "Объект не найден !", 3,  m_workingArea->ui->area);
+        Notify::Show("Ошибка", "Произошла ошибка: Объект не найден",  Notify::Error);
     }
 }
 
@@ -407,8 +405,7 @@ void MainWindow::on_clear_action_triggered()
     }
     m_obj = FileManager::RootObj();
     m_target = nullptr;
-    Notify *notify = new Notify();
-    notify->Show("Отчистка", "Все объекты и элементы удалены !", 3 , m_workingArea->ui->area);
+    Notify::Show("Отчистка", "Все объекты с рабочей области были удалены",  Notify::Ok);
 
 }
 

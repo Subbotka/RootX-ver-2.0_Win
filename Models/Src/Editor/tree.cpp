@@ -8,56 +8,92 @@
 #include "Models/Head/Object/executableobjects.h"
 #include <TTree.h>
 #include <QTimer>
+#include <QThread>
+
 void Editor::setupTree()
 {
+    if (theard_addObjectTree) {
+        if (theard_addObjectTree->isRunning()) {
+            theard_addObjectTree->requestInterruption();
+            theard_addObjectTree->wait();
+        }
+        theard_addObjectTree = nullptr;
+    }
+
     if (m_openFile) {
         m_openFile->Close();
         delete m_openFile;
         m_openFile = nullptr;
     }
 
-    disconnect(ui->treeWidget, &QTreeWidget::itemClicked, this, &Editor::onTreeItemClicked);
+    connect(ui->treeWidget, &QTreeWidget::itemClicked,
+            this, &Editor::onTreeItemClicked, Qt::UniqueConnection);
 
     ui->treeWidget->clear();
     ui->treeWidget->setObjectName("fileTreeWidget");
     ui->treeWidget->setHeaderLabels({"Имя", "Тип"});
     ui->treeWidget->setColumnWidth(0, 200);
     ui->treeWidget->setColumnWidth(1, 150);
-    qDebug() <<exeobj->getRObj().filePath;
-    m_openFile = TFile::Open(exeobj->getRObj().filePath.toLocal8Bit().constData(), "READ");
-    if (!m_openFile || m_openFile->IsZombie()) {
-        if (m_openFile) { delete m_openFile; m_openFile = nullptr; }
-        return;
-    }
+    setupLoadingTree(true);
 
-    TList *keys = m_openFile->GetListOfKeys();
-    if (!keys) {
-        QTreeWidgetItem *errorItem = new QTreeWidgetItem(ui->treeWidget);
-        errorItem->setIcon(0,QIcon(":/source/img/exclamation.png"));
-        errorItem->setText(1, "");
-        return;
-    }
+    const QString filePath = exeobj->getRObj().filePath;
+    const QString fileName = exeobj->getRObj().fileName;
 
-    if (keys->GetEntries() == 0) {
-        QTreeWidgetItem *emptyItem = new QTreeWidgetItem(ui->treeWidget);
-        emptyItem->setIcon(0,QIcon(":/source/img/exclamation.png"));
-        emptyItem->setText(1, "");
-        return;
-    }
 
-    QTreeWidgetItem *rootItem = new QTreeWidgetItem(ui->treeWidget);
-    rootItem->setIcon(0,QIcon(":/source/img/folder.png"));
-    rootItem->setText(0, exeobj->getRObj().fileName);
-    rootItem->setText(1, "TFile");
-    rootItem->setExpanded(true);
+    QThread *thread = QThread::create([this, filePath, fileName]() {
+        TFile *file = TFile::Open(filePath.toLocal8Bit().constData(), "READ");
 
-    addDirectoryItems(m_openFile, rootItem);
-    ui->treeWidget->expandItem(rootItem);
+        QMetaObject::invokeMethod(this, [this, file, fileName]() {
+            if (!file || file->IsZombie()) {
+                if (file) delete file;
+                QTreeWidgetItem *errorItem = new QTreeWidgetItem(ui->treeWidget);
+                errorItem->setIcon(0, QIcon(":/source/img/exclamation.png"));
+                errorItem->setText(1, "");
+                setupLoadingTree(false);
+                return;
+            }
 
-    connect(ui->treeWidget, &QTreeWidget::itemClicked, this, &Editor::onTreeItemClicked);
+            m_openFile = file;
+            TList *keys = m_openFile->GetListOfKeys();
+            if (!keys) {
+                QTreeWidgetItem *errorItem = new QTreeWidgetItem(ui->treeWidget);
+                errorItem->setIcon(0, QIcon(":/source/img/exclamation.png"));
+                errorItem->setText(1, "");
+                setupLoadingTree(false);
+                return;
+            }
+
+            if (keys->GetEntries() == 0) {
+                QTreeWidgetItem *emptyItem = new QTreeWidgetItem(ui->treeWidget);
+                emptyItem->setIcon(0, QIcon(":/source/img/exclamation.png"));
+                emptyItem->setText(1, "");
+                setupLoadingTree(false);
+                return;
+            }
+
+            QTreeWidgetItem *rootItem = new QTreeWidgetItem(ui->treeWidget);
+            rootItem->setIcon(0, QIcon(":/source/img/folder.png"));
+            rootItem->setText(0, fileName);
+            rootItem->setText(1, "TFile");
+            rootItem->setExpanded(true);
+
+            addDirectoryItems(m_openFile, rootItem);
+            ui->treeWidget->expandItem(rootItem);
+            setupLoadingTree(false);
+        }, Qt::QueuedConnection);
+    });
+
+    theard_addObjectTree = thread;
+    connect(thread, &QThread::finished, this, [this, thread]() {
+        if (theard_addObjectTree == thread)
+            theard_addObjectTree = nullptr;
+        thread->deleteLater();
+    });
+    thread->start();
 }
 
-void Editor::addDirectoryItems(TDirectory *dir, QTreeWidgetItem *parentItem) {
+void Editor::addDirectoryItems(TDirectory *dir, QTreeWidgetItem *parentItem)
+{
     if (!dir || !parentItem) return;
 
     TList *keys = dir->GetListOfKeys();
@@ -65,7 +101,6 @@ void Editor::addDirectoryItems(TDirectory *dir, QTreeWidgetItem *parentItem) {
 
     TIter next(keys);
     TKey *key;
-
     while ((key = (TKey*)next())) {
         if (!key) continue;
 
@@ -96,10 +131,9 @@ void Editor::addDirectoryItems(TDirectory *dir, QTreeWidgetItem *parentItem) {
             icon = ":/source/img/chart_line.png";
         }
 
-        item->setIcon(0,QIcon(icon));
+        item->setIcon(0, QIcon(icon));
         item->setText(0, obj->GetName());
         item->setText(1, obj->ClassName());
-
         item->setData(0, Qt::UserRole, QVariant::fromValue((quintptr)obj));
 
         if (obj->InheritsFrom("TDirectory") || obj->InheritsFrom("TDirectoryFile")) {
@@ -107,8 +141,7 @@ void Editor::addDirectoryItems(TDirectory *dir, QTreeWidgetItem *parentItem) {
             if (subDir && subDir != dir) {
                 addDirectoryItems(subDir, item);
             }
-        }
-        else if (obj->InheritsFrom("TTree") || obj->InheritsFrom("TNtuple")) {
+        } else if (obj->InheritsFrom("TTree") || obj->InheritsFrom("TNtuple")) {
             TTree *tree = dynamic_cast<TTree*>(obj);
             if (tree) {
                 TObjArray *branches = tree->GetListOfBranches();
@@ -156,13 +189,12 @@ void Editor::onTreeItemClicked(QTreeWidgetItem *item, int column)
 
     QTimer::singleShot(0, this, [this, obj]() {
         qDebug() << "[TREE] click->setupCodeEditor";
+        drawobj = obj;
         setupCodeEditor(obj);
         qDebug() << "[TREE] click->setupCanvas";
         setupCanvas(obj);
         qDebug() << "[TREE] click->setupEditor";
         setupEditor(obj);
-        drawobj = obj;
         qDebug() << "[TREE] click done";
     });
 }
-

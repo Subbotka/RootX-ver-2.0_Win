@@ -141,7 +141,7 @@ void ExecutableObjects::setupCanvas(TObject *obj, bool isSelect) {
         // Запоминаем текущ. окно как одно активное
         ExecutableObjects::last = this;
 
-        QString objName = obj ? QString::fromUtf8(obj->GetName()) : m_canvasName;
+        QString objName = obj ? QString::fromLatin1(obj->GetName()) : m_canvasName;
         if (objName.isEmpty())
             return;
         //----------------------------
@@ -287,7 +287,7 @@ void ExecutableObjects::on_option_button_clicked()
             this->parentWidget()->layout()->removeWidget(this);
         }
         this->setParent(nullptr);
-         MainWindow::core()->m_workingArea->AddWidget(this, getRObj().fileName, getRObj().filePath, ":/source/img/rootIcon.ico");
+         MainWindow::core()->m_workingArea->AddWidget(this, getRObj().fileName, ":/source/img/rootIcon.ico", getRObj().filePath );
     });
     connect(openEditor, &QAction::triggered, this, [this]() {
         setupEditPanel();

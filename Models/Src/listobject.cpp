@@ -12,6 +12,11 @@
 #include <QStandardItemModel>
 #include <QTreeView>
 #include "ui_listobject.h"
+#include <QDesktopServices>
+#include <QClipboard>
+#include <QDir>
+#include <QRandomGenerator>
+#include "Models/Head/notify.h"
 #include "Models/Head/htmltooltip.h"
 
 namespace {
@@ -210,18 +215,18 @@ void ListObject::updateFileList(bool isRef, const QString& findtext) {
         return btn;
     };
 
-    auto attachObjectMenu = [this](QPushButton* btn, const QString& filePath) {
+    auto attachObjectMenu = [this](QPushButton* btn, FileManager::RootObj robj) {
         QMenu* menu = new QMenu(btn);
         QAction* deleteAction = menu->addAction(QStringLiteral("Закрыть"));
-
-        connect(deleteAction, &QAction::triggered, this, [this, filePath]() {
+        deleteAction->setIcon(QIcon(":/source/img/delete.png"));
+        connect(deleteAction, &QAction::triggered, this, [this, robj]() {
             FileManager& manager = MainWindow::core()->m_filemanager;
             const int index = manager.getIndexElement(
-                FileManager::RootObj(QString(), filePath, FileManager::Executable));
+                FileManager::RootObj(QString(), robj.filePath, FileManager::Executable));
             if (index < 0)
                 return;
 
-            if (selectedobj && selectedobj->filePath == filePath) {
+            if (selectedobj && selectedobj->filePath == robj.filePath) {
                 delete selectedobj;
                 selectedobj = nullptr;
                 ui->widget->hide();
@@ -230,7 +235,96 @@ void ListObject::updateFileList(bool isRef, const QString& findtext) {
             manager.DelObject(index);
             updateFileList(true);
         });
+        QAction* showFolder = menu->addAction(QStringLiteral("Показать в папке"));
+        showFolder->setIcon(QIcon(":/source/img/folder.png"));
+        connect(showFolder, &QAction::triggered, this, [this, robj]() {
+            QDesktopServices::openUrl(QUrl::fromLocalFile(QFileInfo(robj.filePath).path()));
+        });
 
+        QMenu *copy = menu->addMenu("Скопировать");
+        copy->setIcon(QIcon(":/source/img/script_save.png"));
+        QAction* сopyName = copy->addAction(QStringLiteral("Название"));
+        connect(сopyName, &QAction::triggered, this, [this, robj]() {
+            QGuiApplication::clipboard()->setText(robj.fileName);
+        });
+        QAction* сopyPath = copy->addAction(QStringLiteral("Путь"));
+        connect(сopyPath, &QAction::triggered, this, [this, robj]() {
+            QGuiApplication::clipboard()->setText(robj.filePath);
+        });
+
+        QMenu *create = menu->addMenu("Создание");
+        create->setIcon(QIcon(":/source/img/brick_edit.png"));
+        QAction* createObj = create->addAction(QStringLiteral("Объекта на поле"));
+        createObj->setIcon(QIcon(":/source/img/application_go.png"));
+        connect(createObj, &QAction::triggered, this, [this, robj]() {
+            MainWindow::core()->tracer_file(MainWindow::core()->m_workingArea->ui->area, robj);
+        });
+        if (robj.type == FileManager::Executable) {
+            QAction* createMacros = create->addAction(QStringLiteral("Макроса"));
+            createMacros->setIcon(QIcon(":/source/img/page_white_c.png"));
+            connect(createMacros, &QAction::triggered, this, [this, robj]() {
+                QString fileName = QFileInfo(robj.fileName).completeBaseName() + ".c";
+                QString filePath = QDir::cleanPath(QFileInfo(robj.filePath).path() + "/" + fileName);
+
+                if (QFile::exists(filePath)) {
+                    QMessageBox::StandardButton reply = QMessageBox::question(
+                        this,
+                        "Ошибка",
+                        QString("Файл уже существует, создать новый?\nИмя файла: %1").arg(robj.fileName),
+                        QMessageBox::Yes | QMessageBox::No
+                        );
+                    if (reply == QMessageBox::Yes) {
+                        QString uid = QString::number(QRandomGenerator::global()->bounded(0, 1000));
+                        fileName = QFileInfo(robj.fileName).completeBaseName() + uid + ".c";
+                        filePath = QDir::cleanPath(QFileInfo(robj.filePath).path() + "/" + fileName);
+                    }
+                    if (reply == QMessageBox::No) {
+                        return;
+                    }
+                }
+                bool isGood = false; // Заглушка.
+                QString safeFilePath = QDir::fromNativeSeparators(robj.filePath);
+
+                QString scriptTemplate = QString(R"(
+void %1() {
+    TFile *file = TFile::Open("%2");
+    if (!file || file->IsZombie()) {
+        std::cout << "Ошибка открытия файла!" << std::endl;
+        return;
+    }
+
+    // Пиши макрос с кайфом💗 !
+}
+)").arg(QFileInfo(fileName).completeBaseName(), safeFilePath);
+
+
+                QFile file(filePath);
+                if (file.open(QIODevice::WriteOnly | QIODevice::Text)) {
+                    if (file.write(scriptTemplate.toUtf8()) != -1) {
+                        isGood = true;
+                        Notify::Show("Макрос создан", "Макрос успешно создан и добавлен в список объктов", Notify::Ok, 6000);
+                    }
+                    file.close();
+                }
+                if (isGood) {
+                    MainWindow::core()->m_filemanager.AddObject(fileName, filePath, FileManager::Macros);
+                    Refresh();
+                }
+            });
+
+            QAction* openEditor = menu->addAction(QStringLiteral("Открыть в редакторе"));
+            openEditor->setIcon(QIcon(":/source/img/image_edit.png"));
+            connect(openEditor, &QAction::triggered, this, [this]() {
+                Notify::Show("В разработке...", "Ждите...",  Notify::Error);
+            });
+        }
+        if (robj.type == FileManager::Side) {
+            QAction* createRoot = create->addAction(QStringLiteral("Конвентировать в оболочку ROOT"));
+            createRoot->setIcon(QIcon(":/source/img/rootIcon.ico"));
+            connect(createRoot, &QAction::triggered, this, [this]() {
+                Notify::Show("В разработке...", "Ждите...",  Notify::Error);
+            });
+        }
         connect(btn, &QPushButton::customContextMenuRequested, btn, [menu](const QPoint&) {
             menu->exec(QCursor::pos());
         });
@@ -259,7 +353,7 @@ void ListObject::updateFileList(bool isRef, const QString& findtext) {
 
         const QString text = QStringLiteral("    %1 | # %2").arg(obj.fileName).arg(i + 1);
         QPushButton* btn = makeObjectButton(obj, text, 60);
-        attachObjectMenu(btn, obj.filePath);
+        attachObjectMenu(btn, obj);
         ui->verticalLayout_4->addWidget(btn);
     }
 
@@ -401,7 +495,7 @@ void ListObject::on_add_button_clicked()
 
 void ListObject::on_update_button_clicked()
 {
-    updateFileList(true);
+    Refresh();
 }
 
 void ListObject::on_delete_button_clicked()
@@ -415,7 +509,7 @@ void ListObject::on_delete_button_clicked()
     if (index >= 0)
         fileManager.DelObject(index);
 
-    updateFileList(true);
+    Refresh();
     ui->widget->hide();
     delete selectedobj;
     selectedobj = nullptr;

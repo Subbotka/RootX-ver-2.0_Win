@@ -38,7 +38,7 @@
    <item>
     <widget class="QWidget" name="widget" native="true">
      <property name="styleSheet">
-      <string notr="true">background-color: rgb(36, 31, 49);</string>
+      <string notr="true">background-color: #490057;</string>
      </property>
      <layout class="QVBoxLayout" name="verticalLayout_2" stretch="10,3">
       <property name="spacing">

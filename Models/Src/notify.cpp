@@ -1,170 +1,364 @@
 #include "Models/Head/notify.h"
-#include "ui_mainwindow.h"
+
+#include <QHBoxLayout>
+#include <QVBoxLayout>
+#include <QGraphicsDropShadowEffect>
+#include <QGuiApplication>
+#include <QClipboard>
+#include <QScreen>
 #include <QPainter>
 #include <QPainterPath>
-#include <QTimer>
-#include <QLabel>
-#include <QPushButton>
-#include <QFontMetrics>
-#include <QApplication>
-#include <QClipboard>
-#include <QGraphicsOpacityEffect>
+#include <QPen>
+#include <QColor>
+#include <QEasingCurve>
+#include <algorithm>
 
-Notify::Notify(QWidget *parent)
-    : QWidget(parent)
-    , m_posX(0)
-    , m_posY(0)
-    , m_duration(0)
-    , m_remaining(0)
-{
+QList<Notify*> Notify::s_activeNotifications;
+
+void Notify::Show(const QString &title, const QString &text, Type type, int lifetimeMs) {
+    auto *notify = new Notify(title, text, type, lifetimeMs);
+    s_activeNotifications.append(notify);
+    notify->startShowAnimation();
+    updatePositions();
+}
+
+Notify::Notify(const QString &title,
+               const QString &text,
+               Type type,
+               int lifetimeMs)
+    : QWidget(nullptr),
+    m_titleText(title),
+    m_mainText(text),
+    m_type(type),
+    m_lifetimeMs(lifetimeMs),
+    m_remainingMs(lifetimeMs) {
+
+    setAttribute(Qt::WA_DeleteOnClose);
+
+    initUi();
+    applyStyles();
+
+    m_fadeAnim = new QPropertyAnimation(this, "windowOpacity", this);
+    m_fadeAnim->setDuration(200);
+    m_fadeAnim->setEasingCurve(QEasingCurve::OutCubic);
+
+    m_moveAnim = new QPropertyAnimation(this, "pos", this);
+    m_moveAnim->setDuration(200);
+    m_moveAnim->setEasingCurve(QEasingCurve::OutCubic);
+
+
+    m_lifeTimer = new QTimer(this);
+    m_lifeTimer->setSingleShot(true);
+    connect(m_lifeTimer, &QTimer::timeout, this, &Notify::startCloseAnimation);
+}
+
+Notify::~Notify() {
+    s_activeNotifications.removeAll(this);
+    updatePositions();
+}
+
+void Notify::initUi() {
     setWindowFlags(Qt::FramelessWindowHint | Qt::Tool | Qt::WindowStaysOnTopHint);
     setAttribute(Qt::WA_TranslucentBackground);
 
+    const int cardWidth = 360;
+    const int shadowMargin = 10;
+    setFixedWidth(cardWidth + shadowMargin * 2);
+
+    m_container = new QFrame(this);
+    m_container->setObjectName("Container");
+    m_container->setFixedWidth(cardWidth);
+    m_container->installEventFilter(this);
+
+    auto *shadow = new QGraphicsDropShadowEffect(this);
+    shadow->setBlurRadius(14);
+    shadow->setXOffset(0);
+    shadow->setYOffset(3);
+    shadow->setColor(QColor(0, 0, 0, 35));
+    m_container->setGraphicsEffect(shadow);
+
+    auto *mainLayout = new QVBoxLayout(this);
+    mainLayout->setContentsMargins(shadowMargin, shadowMargin, shadowMargin, shadowMargin);
+    mainLayout->setSizeConstraint(QLayout::SetFixedSize);
+    mainLayout->addWidget(m_container);
+
+    auto *cardLayout = new QHBoxLayout(m_container);
+    cardLayout->setContentsMargins(14, 12, 10, 12);
+    cardLayout->setSpacing(10);
+
+
     m_iconLabel = new QLabel(this);
-    m_iconLabel->setScaledContents(true);
-    QGraphicsOpacityEffect *iconOpacity = new QGraphicsOpacityEffect(m_iconLabel);
-    iconOpacity->setOpacity(0.3);
-    m_iconLabel->setGraphicsEffect(iconOpacity);
-    m_iconLabel->lower();
+    m_iconLabel->setFixedSize(20, 20);
+    m_iconLabel->setPixmap(renderBadgeIcon().pixmap(32, 32));
+    cardLayout->addWidget(m_iconLabel, 0, Qt::AlignTop);
+
+    auto *textLayout = new QVBoxLayout();
+    textLayout->setSpacing(4);
+    textLayout->setContentsMargins(0, 0, 0, 0);
+
+    const int textWidth = 250;
+    const int maxBodyHeight = 120;
+    auto insertSoftBreaks = [](const QString &str) -> QString {
+        QString result;
+        result.reserve(str.size() + str.size() / 15);
+        int runLength = 0;
+        for (QChar ch : str) {
+            result.append(ch);
+            if (ch.isSpace()) {
+                runLength = 0;
+            } else if (++runLength >= 20) {
+                result.append(QChar(0x200B));
+                runLength = 0;
+            }
+        }
+        return result;
+    };
 
     m_titleLabel = new QLabel(this);
-    m_titleLabel->setStyleSheet("color: #333333; font-size: 15px; font-weight: bold;");
-    m_titleLabel->raise();
+    m_titleLabel->setObjectName("TitleLabel");
+    m_titleLabel->setFixedWidth(textWidth);
+    m_titleLabel->setWordWrap(true);
+    m_titleLabel->setTextFormat(Qt::PlainText);
+    m_titleLabel->setText(insertSoftBreaks(m_titleText));
 
-    m_copyButton = new QPushButton("Копировать", this);
-    m_copyButton->setStyleSheet(
-        "QPushButton {"
-        "  background: #f0f0f0;"
-        "  color: #333333;"
-        "  border: 1px solid #c8c8c8;"
-        "  border-radius: 4px;"
-        "  font-size: 11px;"
-        "  padding: 3px 10px;"
-        "}"
-        "QPushButton:hover { background: #e2e2e2; }"
-        "QPushButton:pressed { background: #d5d5d5; }");
-    m_copyButton->raise();
-    connect(m_copyButton, &QPushButton::clicked, this, &Notify::copyToClipboard);
+    m_bodyScroll = new QScrollArea(this);
+    m_bodyScroll->setObjectName("BodyScroll");
+    m_bodyScroll->setFrameShape(QFrame::NoFrame);
+    m_bodyScroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    m_bodyScroll->setVerticalScrollBarPolicy(Qt::ScrollBarAsNeeded);
+    m_bodyScroll->setFixedWidth(textWidth);
 
-    m_textLabel = new QLabel(this);
-    m_textLabel->setStyleSheet("color: #555555; font-size: 13px;");
-    m_textLabel->setWordWrap(true);
-    m_textLabel->raise();
+    m_bodyLabel = new QLabel(m_bodyScroll);
+    m_bodyLabel->setObjectName("BodyLabel");
+    m_bodyLabel->setWordWrap(true);
+    m_bodyLabel->setTextFormat(Qt::RichText);
+    m_bodyLabel->setAlignment(Qt::AlignTop | Qt::AlignLeft);
+    m_bodyLabel->setText(insertSoftBreaks(m_mainText));
 
-    m_progressBar = new QWidget(this);
-    m_progressBar->setFixedHeight(3);
-    m_progressBar->setStyleSheet("background: #888888; border-radius: 1px;");
 
-    m_timer = new QTimer(this);
-    connect(m_timer, &QTimer::timeout, this, &Notify::updateProgress);
-
-    hide();
-}
-
-void Notify::Show(const QString &title, const QString &maintext, int time, QWidget *parent)
-{
-    if (m_timer->isActive()) {
-        m_timer->stop();
+    int contentHeight = m_bodyLabel->heightForWidth(textWidth);
+    if (contentHeight > maxBodyHeight) {
+        m_bodyLabel->setFixedWidth(textWidth - 8);
+        contentHeight = m_bodyLabel->heightForWidth(textWidth - 8);
+    } else {
+        m_bodyLabel->setFixedWidth(textWidth);
     }
-    m_titleLabel->setText(title);
-    m_textLabel->setText(maintext);
+    m_bodyLabel->setFixedHeight(contentHeight);
 
-    // Размер подстраивается под текст: фиксированная ширина, высота по содержимому.
-    const int W = 520;
-    const int textW = W / 2 - 20;
-    QFontMetrics fm = m_textLabel->fontMetrics();
-    int textH = fm.boundingRect(QRect(0, 0, textW, 10000),
-                                Qt::TextWordWrap | Qt::AlignLeft | Qt::AlignTop,
-                                maintext).height();
-    if (textH < 50) textH = 50;
-    if (textH > 600) textH = 600;
-    setFixedSize(W, 43 + textH + 15);
+    m_bodyScroll->setWidget(m_bodyLabel);
+    m_bodyScroll->setFixedHeight(std::min(contentHeight, maxBodyHeight));
 
-    m_duration = time * 1000;
-    m_remaining = m_duration;
-    if (parent) {
-        QPoint globalPos = parent->mapToGlobal(QPoint(0, qMax(0, parent->height() - height())));
-        move(globalPos);
+    textLayout->addWidget(m_titleLabel);
+    textLayout->addWidget(m_bodyScroll);
+    cardLayout->addLayout(textLayout, 1);
+
+    auto *actionsRow = new QHBoxLayout();
+    actionsRow->setSpacing(2);
+    actionsRow->setContentsMargins(0, 0, 0, 0);
+
+    m_copyBtn = new QPushButton(this);
+    m_copyBtn->setObjectName("ActionBtn");
+    m_copyBtn->setFixedSize(22, 22);
+    m_copyBtn->setCursor(Qt::PointingHandCursor);
+    m_copyBtn->setToolTip("Копировать");
+    m_copyBtn->setIcon(renderActionIcon(true, false));
+    m_copyBtn->setIconSize(QSize(13, 13));
+    connect(m_copyBtn, &QPushButton::clicked, this, &Notify::copyToClipboard);
+
+    m_closeBtn = new QPushButton(this);
+    m_closeBtn->setObjectName("ActionBtn");
+    m_closeBtn->setFixedSize(22, 22);
+    m_closeBtn->setCursor(Qt::PointingHandCursor);
+    m_closeBtn->setToolTip("Закрыть");
+    m_closeBtn->setIcon(renderActionIcon(false));
+    m_closeBtn->setIconSize(QSize(13, 13));
+    connect(m_closeBtn, &QPushButton::clicked, this, &Notify::startCloseAnimation);
+
+    actionsRow->addWidget(m_copyBtn);
+    actionsRow->addWidget(m_closeBtn);
+
+    auto *actionsWrapper = new QVBoxLayout();
+    actionsWrapper->setContentsMargins(0, 0, 0, 0);
+    actionsWrapper->setSpacing(0);
+    actionsWrapper->addLayout(actionsRow);
+    actionsWrapper->addStretch(1);
+
+    cardLayout->addLayout(actionsWrapper, 0);
+}
+
+void Notify::copyToClipboard() {
+    QClipboard *clipboard = QGuiApplication::clipboard();
+    if (clipboard) {
+        QString fullText = m_titleText.isEmpty()
+        ? m_mainText
+        : QString("%1: %2").arg(m_titleText, m_mainText);
+        clipboard->setText(fullText);
     }
-    updateProgressBarWidth();
-    show();
-    raise();
-    activateWindow();
 
-    m_timer->start(50);
-}
-
-void Notify::updateProgress()
-{
-    m_remaining -= 50;
-
-    if (m_remaining <= 0) {
-        m_timer->stop();
-        hideNotification();
-        return;
-    }
-
-    updateProgressBarWidth();
-}
-
-void Notify::updateProgressBarWidth()
-{
-    if (m_duration <= 0) return;
-
-    double progress = (double)m_remaining / m_duration;
-    int barWidth = (int)((width() - 24) * progress);
-    m_progressBar->setFixedWidth(barWidth);
-}
-
-void Notify::hideNotification()
-{
-    hide();
-}
-
-void Notify::copyToClipboard()
-{
-    QString text = m_titleLabel->text();
-    const QString body = m_textLabel->text();
-    if (!body.isEmpty()) text += "\n" + body;
-
-    QApplication::clipboard()->setText(text);
-
-    const QString prev = m_copyButton->text();
-    m_copyButton->setText("Скопировано");
-    QTimer::singleShot(1500, this, [this, prev]() {
-        m_copyButton->setText(prev);
+    m_copyBtn->setIcon(renderActionIcon(true, true));
+    QTimer::singleShot(1500, this, [this]() {
+        if (m_copyBtn) {
+            m_copyBtn->setIcon(renderActionIcon(true, false));
+        }
     });
 }
 
-void Notify::resizeEvent(QResizeEvent *event)
-{
-    QWidget::resizeEvent(event);
-    m_iconLabel->setGeometry(width() / 2, 0, width() - width() / 2, height());
-    int textX = 20;
-    int textW = width() / 2 - 20;
-    m_titleLabel->setGeometry(textX, 9, textW - 100, 25);
-    m_textLabel->setGeometry(textX, 43, textW, height() - 55);
-    m_copyButton->setGeometry(width() - 100, 8, 88, 26);
-    m_progressBar->setGeometry(10, height() - 8, width() - 20, 3);
+QIcon Notify::renderBadgeIcon() const {
+    switch (m_type) {
+    case Type::Ok:      return QIcon(":/source/img/accept.png");
+    case Type::Warning: return QIcon(":/source/img/error.png");
+    case Type::Error:   return QIcon(":/source/img/exclamation.png");
+    }
 }
 
-void Notify::paintEvent(QPaintEvent *event)
-{
-    Q_UNUSED(event);
+QIcon Notify::renderActionIcon(bool isCopyIcon, bool copiedState) const {
+    const int size = 13;
+    const qreal dpr = qApp->devicePixelRatio();
+    QPixmap pixmap(size * dpr, size * dpr);
+    pixmap.setDevicePixelRatio(dpr);
+    pixmap.fill(Qt::transparent);
 
-    QPainter painter(this);
-    painter.setRenderHint(QPainter::Antialiasing);
+    QPainter p(&pixmap);
+    p.setRenderHint(QPainter::Antialiasing, true);
 
-    QRect rect = this->rect();
-    int radius = 10;
+    if (isCopyIcon) {
+        if (copiedState) {
+            QPen pen(QColor("#2E7D32"), 1.7, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin);
+            p.setPen(pen);
+            QPainterPath check;
+            check.moveTo(2.5, 7.0);
+            check.lineTo(5.2, 9.8);
+            check.lineTo(10.5, 3.5);
+            p.drawPath(check);
+        } else {
+            QPen pen(QColor("#7A7260"), 1.2, Qt::SolidLine, Qt::SquareCap, Qt::MiterJoin);
+            p.setPen(pen);
+            p.setBrush(Qt::NoBrush);
+            p.drawRect(QRectF(2.0, 1.5, 6.0, 7.0));
+            p.setBrush(QColor("#FFFAED"));
+            p.drawRect(QRectF(4.5, 4.0, 6.0, 7.0));
+        }
+    } else {
+        QPen pen(QColor("#7A7260"), 1.4, Qt::SolidLine, Qt::RoundCap);
+        p.setPen(pen);
+        p.drawLine(QPointF(3.0, 3.0), QPointF(10.0, 10.0));
+        p.drawLine(QPointF(10.0, 3.0), QPointF(3.0, 10.0));
+    }
 
-    QPainterPath path;
-    path.addRoundedRect(rect, radius, radius);
+    return QIcon(pixmap);
+}
 
-    QColor bgColor(255, 255, 255, 240);
-    painter.fillPath(path, bgColor);
+void Notify::applyStyles() {
+    setStyleSheet(R"(
+        QFrame#Container {
+            background-color: #FFFAED;
+            border: 1px solid #FFF1B4;
 
-    QPen borderPen(QColor(220, 220, 220, 200), 1);
-    painter.setPen(borderPen);
-    painter.drawPath(path);
+        }
+        QScrollArea#BodyScroll, QScrollArea#BodyScroll > QWidget > QWidget {
+            background: transparent;
+        }
+        QScrollBar:vertical {
+            background: transparent;
+            width: 5px;
+            margin: 0px;
+        }
+        QScrollBar::handle:vertical {
+            background: #E5D38A;
+            border-radius: 2px;
+        min-height: 20px;
+        }
+        QScrollBar::handle:vertical:hover {
+        background: #D4BE6A;
+        }
+        QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical,
+        QScrollBar::add-page:vertical, QScrollBar::sub-page:vertical {
+        height: 0px;
+        background: none;
+        }
+        QLabel#TitleLabel {
+        color: #22201B;
+        font-size: 13px;
+        font-weight: 600;
+        }
+        QLabel#BodyLabel {
+        color: #575246;
+        font-size: 12px;
+        }
+        QPushButton#ActionBtn {
+        background-color: transparent;
+        border: none;
+        border-radius: 3px;
+        }
+        QPushButton#ActionBtn:hover {
+        background-color: #FFF1B4;
+        }
+        )");
+}
+void Notify::startShowAnimation() {
+    m_titleLabel->adjustSize();
+    m_container->adjustSize();
+    adjustSize();
+    setWindowOpacity(0.0);
+    QWidget::show();
+    m_fadeAnim->stop();
+    m_fadeAnim->setStartValue(0.0);
+    m_fadeAnim->setEndValue(1.0);
+    m_fadeAnim->start();
+    if (m_lifetimeMs > 0) {
+        m_lifeTimer->start(m_lifetimeMs);
+    }
+}
+void Notify::startCloseAnimation() {
+    if (m_isClosing) return;
+    m_isClosing = true;
+    s_activeNotifications.removeAll(this);
+    updatePositions();
+    m_lifeTimer->stop();
+    m_fadeAnim->stop();
+    m_fadeAnim->setStartValue(windowOpacity());
+    m_fadeAnim->setEndValue(0.0);
+    connect(m_fadeAnim, &QPropertyAnimation::finished, this, &QWidget::close);
+    m_fadeAnim->start();
+}
+bool Notify::eventFilter(QObject *watched, QEvent *event) {
+    if (watched == m_container && !m_isClosing) {
+        if (event->type() == QEvent::Enter && m_lifeTimer->isActive()) {
+            m_remainingMs = m_lifeTimer->remainingTime();
+            m_lifeTimer->stop();
+        } else if (event->type() == QEvent::Leave && m_lifetimeMs > 0 && m_remainingMs > 0) {
+            m_lifeTimer->start(m_remainingMs);
+        }
+    }
+    return QWidget::eventFilter(watched, event);
+}
+void Notify::updatePositions() {
+    QScreen *screen = QGuiApplication::primaryScreen();
+    if (!screen) return;
+
+    QRect screenRect = screen->availableGeometry();
+    const int marginLeft = 14;
+    const int marginBottom = 14;
+    const int spacing = -2;
+
+    int currentBottomY = screenRect.bottom() - marginBottom;
+
+    for (int i = s_activeNotifications.size() - 1; i >= 0; --i) {
+        Notify *item = s_activeNotifications[i];
+        item->adjustSize();
+
+        int targetX = screenRect.left() + marginLeft;
+        int targetY = currentBottomY - item->height();
+
+        if (item->pos().isNull()) {
+            item->move(targetX, targetY);
+        } else if (item->pos() != QPoint(targetX, targetY)) {
+            item->m_moveAnim->stop();
+            item->m_moveAnim->setStartValue(item->pos());
+            item->m_moveAnim->setEndValue(QPoint(targetX, targetY));
+            item->m_moveAnim->start();
+        }
+
+        currentBottomY = targetY - spacing;
+    }
 }

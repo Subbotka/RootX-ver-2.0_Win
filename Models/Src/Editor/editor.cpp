@@ -75,13 +75,14 @@
 #include <QtConcurrent>
 #include <QFutureWatcher>
 #include <tuple>
-
+#include <QGraphicsOpacityEffect>
 namespace {
 // Версия раскладки доков. Если меняется набор/имена доков или логика
 // восстановления, версию нужно увеличить — старое состояние будет
 // проигнорировано и применится раскладка по умолчанию.
 constexpr int kDockStateVersion = 1;
 }
+
 
 Editor::Editor(QWidget *parent, ExecutableObjects *obj)
     : QWidget(parent)
@@ -99,15 +100,13 @@ Editor::Editor(QWidget *parent, ExecutableObjects *obj)
     this->setAttribute(Qt::WA_DeleteOnClose);
 
     AddCategotyList();
-    auto* treeWatcher = new QFutureWatcher<void>(this);
-    connect(treeWatcher, &QFutureWatcher<void>::finished, this, [treeWatcher]() {
-        treeWatcher->deleteLater();
-    });
-
-    QFuture<void> treeFuture = QtConcurrent::run(&Editor::setupTree, this);
-    treeWatcher->setFuture(treeFuture);
-
+    setupLoadingTree(true);
+    setupTree();
     ui->title_lable->setText(exeobj->getRObj().fileName);
+    ui->path_lable->setText(exeobj->getRObj().filePath);
+    QGraphicsOpacityEffect *opacityEffect = new QGraphicsOpacityEffect( ui->path_lable);
+    opacityEffect->setOpacity(0.5);
+    ui->path_lable->setGraphicsEffect(opacityEffect);
 
     ads::CDockManager::setAutoHideConfigFlags({
         ads::CDockManager::AutoHideFeatureEnabled,
@@ -115,7 +114,7 @@ Editor::Editor(QWidget *parent, ExecutableObjects *obj)
         ads::CDockManager::AutoHideHasMinimizeButton,
         ads::CDockManager::AutoHideCloseOnOutsideMouseClick});
 
-    m_dockManager = new ads::CDockManager(this);
+    m_dockManager = new ads::CDockManager(ui->core);
     m_dockManager->setStyleSheet(
         "ads--CAutoHideTab { background-color: #ffeb99; color: #000000; }"
         "ads--CAutoHideTab:hover, ads--CAutoHideTab:selected { background-color: #ffeb99; }"
@@ -124,31 +123,25 @@ Editor::Editor(QWidget *parent, ExecutableObjects *obj)
         "ads--CDockWidgetTab { background-color: #ffeb99; color: #000000; }"
         "ads--CDockWidgetTab[activeTab=\"true\"] { background-color: #ffeb99; color: #000000; }");
 
-
-    // Создаём ВСЕ доки до restoreState(): ADS восстанавливает раскладку
-    // по objectName, и если дока ещё нет — соответствующая область из
-    // сохранённого состояния теряется, а размеры сплиттеров съезжают.
     centerDock = new ads::CDockWidget("Рабочая область");
     centerDock->setObjectName("editorCenterDock");
     centerDock->setWidget(ui->fill_widget);
 
-    codeDock = new ads::CDockWidget("Макрос");
+    codeDock = new ads::CDockWidget("Primitive C-код");
     codeDock->setObjectName("editorCodeDock");
     codeDock->setWidget(ui->codeSide);
 
-    listobjDock = new ads::CDockWidget("Навигация");
+    listobjDock = new ads::CDockWidget("Панель объектов");
     listobjDock->setObjectName("editorNavDock");
     listobjDock->setWidget(ui->left_widget);
 
-    treedock = new ads::CDockWidget("Панель");
+    treedock = new ads::CDockWidget("Инспектор объектов");
     treedock->setObjectName("panelDock"); // по этому имени setupEditor ищет область дерева
     treedock->setWidget(ui->right_widget);
 
     objDock = new ads::CDockWidget("Список объектов");
     objDock->setObjectName("editorObjDock");
 
-    // «Редактировать» тоже создаём заранее — иначе сохранённая позиция
-    // этой панели не восстанавливается. По умолчанию она под деревом.
     m_editorDock = new ads::CDockWidget("Редактировать");
     m_editorDock->setObjectName("editorDock");
 
@@ -163,18 +156,17 @@ Editor::Editor(QWidget *parent, ExecutableObjects *obj)
     m_dockManager->addDockWidget(ads::BottomDockWidgetArea, m_editorDock, treedock->dockAreaWidget());
     m_dockManager->addDockWidget(ads::LeftDockWidgetArea, objDock, centerDock->dockAreaWidget());
 
-    // Заглушка, пока не выбран объект в дереве
     auto *editorHint = new QLabel(tr("Выберите объект в дереве"), this);
     editorHint->setAlignment(Qt::AlignCenter);
     m_editorDock->setWidget(editorHint);
 
-    if (QLayoutItem *li = ui->verticalLayout_3->takeAt(0)) {
+    if (QLayoutItem *li = ui->horizontalLayout_5->takeAt(0)) {
         QWidget *pizda = li->widget();
         delete li;
         if (pizda)
             pizda->deleteLater();
     }
-    ui->verticalLayout_3->addWidget(m_dockManager);
+    ui->horizontalLayout_5->addWidget(m_dockManager);
     QSettings settings;
     settings.beginGroup("Editor");
 
@@ -200,10 +192,6 @@ Editor::Editor(QWidget *parent, ExecutableObjects *obj)
                 objDock->setAutoHide(true, ads::SideBarLeft);
         });
     }
-
-    // «Макрос» и «Редактировать» показываем только после выбора объекта
-    // в дереве, чтобы не занимать место пустыми панелями. Позиции доков
-    // при этом сохраняются: toggleView(false) не удаляет их из раскладки.
     if (codeDock)
         codeDock->toggleView(false);
     if (m_editorDock)
@@ -212,11 +200,11 @@ Editor::Editor(QWidget *parent, ExecutableObjects *obj)
 
 Editor::~Editor()
 {
-    // Сохраняем раскладку до удаления док-менеджера. Если состояние уже
-    // сохранялось в on_close_button_clicked(), повторно его не трогаем,
-    // чтобы не записать layout уже без возвращённых панелей.
     saveDockState();
-
+    if (theard_addObjectTree && theard_addObjectTree->isRunning()) {
+        theard_addObjectTree->requestInterruption();
+        theard_addObjectTree->wait();
+    }
     if (m_variantManager) {
         disconnect(m_variantManager, nullptr, this, nullptr);
         m_variantManager->deleteLater();
@@ -234,6 +222,77 @@ Editor::~Editor()
     }
 
     delete ui;
+}
+
+
+void Editor::setupLoadingTree(bool flag) {
+    if (ui->treeWidget) {
+        ui->treeWidget->setVisible(!flag);
+    }
+
+    if (!ui->core_tree_widget) return;
+
+    QLabel *lbl = ui->core_tree_widget->findChild<QLabel*>("hintLabel");
+
+    if (lbl) {
+        if (auto *oldAnim = lbl->findChild<QPropertyAnimation*>("fadeOutAnim")) {
+            oldAnim->stop();
+            oldAnim->deleteLater();
+        }
+    }
+
+    if (flag) {
+        if (!lbl) {
+            lbl = new QLabel("Идет загрузка древа...\nПожалуйста, подождите", ui->core_tree_widget);
+            lbl->setObjectName("hintLabel");
+            lbl->setAlignment(Qt::AlignCenter);
+            lbl->setAttribute(Qt::WA_TransparentForMouseEvents);
+            lbl->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
+            lbl->setStyleSheet(
+                "QLabel {"
+                "  border: 3px dashed rgba(128, 128, 128, 255);"
+                "  background-color: rgba(128, 128, 128, 30);"
+                "  color: #757678;"
+                "  font-weight: bold;"
+                "  font-size: 14pt;"
+                "}"
+                );
+            lbl->setGraphicsEffect(new QGraphicsOpacityEffect(lbl));
+
+            if (ui->core_tree_widget->layout()) {
+                ui->core_tree_widget->layout()->addWidget(lbl);
+            } else {
+                lbl->setGeometry(ui->core_tree_widget->rect());
+            }
+        }
+
+        if (auto *effect = qobject_cast<QGraphicsOpacityEffect*>(lbl->graphicsEffect())) {
+            effect->setOpacity(1.0);
+        }
+
+        lbl->raise();
+        lbl->show();
+        return;
+    }
+
+    if (!lbl) return;
+
+    auto *effect = qobject_cast<QGraphicsOpacityEffect*>(lbl->graphicsEffect());
+    if (!effect) {
+        lbl->deleteLater();
+        return;
+    }
+
+    auto *anim = new QPropertyAnimation(effect, "opacity", lbl);
+    anim->setObjectName("fadeOutAnim");
+    anim->setDuration(300);
+    anim->setStartValue(effect->opacity());
+    anim->setEndValue(0.0);
+    anim->setEasingCurve(QEasingCurve::OutQuad);
+
+    QObject::connect(anim, &QPropertyAnimation::finished, lbl, &QWidget::deleteLater);
+
+    anim->start(QAbstractAnimation::DeleteWhenStopped);
 }
 
 void Editor::saveDockState()
@@ -256,8 +315,6 @@ void Editor::applyDefaultDockSizes(bool force)
     if (!m_dockManager)
         return;
 
-    // Если док был сохранён закрытым, после показа его область может
-    // остаться нулевого размера. Даём ей разумную долю (1/3) от сплиттера.
     auto ensureAreaSize = [force](ads::CDockWidget *dock) {
         if (!dock || dock->isClosed())
             return;
@@ -285,16 +342,12 @@ void Editor::applyDefaultDockSizes(bool force)
             ? QList<int>{areaSize, total - areaSize}
             : QList<int>{total - areaSize, areaSize});
     };
-
-    // Дерево 2/3, «Редактировать» 1/3; «Рабочая область» 2/3, «Макрос» 1/3.
     ensureAreaSize(m_editorDock);
     ensureAreaSize(codeDock);
 }
 
 void Editor::on_close_button_clicked()
 {
-    // Сохраняем раскладку до detachMainPanels(): иначе док «Список объектов»
-    // пропадёт из состояния.
     saveDockState();
 
     if (exeobj) {
@@ -309,9 +362,9 @@ void Editor::on_close_button_clicked()
                 }
             }
         }
-        if (freshObj) {
+        if (freshObj && canDrawinCanvas(freshObj)) {
             exeobj->setupCanvas(freshObj);
-        } else if (drawobj) {
+        } else if (drawobj && canDrawinCanvas(drawobj)) {
             exeobj->setupCanvas(drawobj);
         }
     }
@@ -321,12 +374,12 @@ void Editor::on_close_button_clicked()
         MainWindow::core()->restoreMainPanels();
         // MainWindow::core()->ui->toolBar->show();
         MainWindow::core()->m_workingArea->ui->area->show();
-        this->close();
+        delete this;
         exeobj->isOpenEditor = false;
         return;
     }
     exeobj->isOpenEditor = false;
-    this->close();
+    delete this;
 }
 
 void Editor::attachMainPanels(MainWindow *mw)
@@ -334,9 +387,6 @@ void Editor::attachMainPanels(MainWindow *mw)
     if (m_panelsAttached || !mw || !mw->m_dockManager)
         return;
     m_panelsAttached = true;
-
-    // Док создан в конструкторе (нужен для restoreState), здесь только
-    // подкладываем в него список объектов.
     if (!objDock) {
         objDock = new ads::CDockWidget("Список объектов");
         objDock->setObjectName("editorObjDock");
@@ -356,9 +406,6 @@ void Editor::detachMainPanels()
 
     if (!objDock)
         return;
-
-    // Возвращаем панель списка объектов обратно в ListObject, иначе при
-    // удалении дока вместе с ним удалится и сама панель.
     QWidget *panel = objDock->takeWidget();
     if (panel) {
         ListObject *listObj = (exeobj &&  MainWindow::core())
@@ -380,37 +427,25 @@ void Editor::detachMainPanels()
 
 
 void Editor::setupCanvas(TObject *robj) {
-    qDebug() << "[CANVAS] setupCanvas begin";
-    if (!robj) {
-        ui->webEngineView->stop();
-        ui->webEngineView->setUrl(QUrl("about:blank"));
-        qDebug() << "[CANVAS] url cleared (about:blank)";
-        return;
-    }
-    exeobj->m_canvasName = QString::fromUtf8(robj->GetName());
-    exeobj->setupCanvas(robj);
-
     QDir dirEngine(QCoreApplication::applicationDirPath());
     dirEngine.cd("root_install/js");
     QString filePath = dirEngine.filePath("index.htm");
-    QUrl engineUrl(filePath);
-    QUrlQuery query;
+    QUrl engineUrl = QUrl::fromLocalFile(filePath);
 
-    // Общие параметры для всех типов объектов
+    QUrlQuery query;
     query.addQueryItem("file", exeobj->getRObj().filePath);
     query.addQueryItem("nobrowser", "true");
 
-    // Сценарий А: Если объект является веткой TBranch
     if (robj->InheritsFrom("TBranch")) {
         QString target;
         TBranch* branch = dynamic_cast<TBranch*>(robj);
 
         if (branch && branch->GetTree()) {
-            QString treeName = branch->GetTree()->GetName();
-            QString branchName = branch->GetName();
+            QString treeName = QString::fromUtf8(branch->GetTree()->GetName());
+            QString branchName = QString::fromUtf8(branch->GetName());
             target = treeName + "/" + branchName;
         } else {
-            target = QString(robj->GetName());
+            target = QString::fromUtf8(robj->GetName());
         }
 
         query.addQueryItem("item", target);
@@ -419,12 +454,14 @@ void Editor::setupCanvas(TObject *robj) {
         return;
     }
 
-    QString target = QString(robj->GetName()) + ";1";
+    QString target = QString("%1;1").arg(QString::fromLatin1(robj->GetName()));
     query.addQueryItem("item", target);
-    engineUrl.setQuery(query);
+
+    engineUrl.setQuery(query.toString(QUrl::FullyEncoded), QUrl::StrictMode);
     ui->webEngineView->setUrl(engineUrl);
 
     qDebug() << "[CANVAS] Standard object url set:" << engineUrl.toString();
+
 }
 
 
@@ -488,21 +525,21 @@ void Editor::on_savebutton_clicked()
     ui->webEngineView->stop();
     ui->webEngineView->setUrl(QUrl("about:blank"));
 
-    auto notify = [this](const QString &title, const QString &text) {
-        (new Notify())->Show(title, text, 6, this);
+    auto notify = [this](const QString &title, const QString &text, Notify::Type type) {
+        Notify::Show(title, text, type, 6000);
     };
 
     QString appDir = QCoreApplication::applicationDirPath();
     QString rootExe = appDir + "/root_install/bin/root.exe";
 
     if (!QFileInfo::exists(rootExe)) {
-        notify("Ошибка", "root.exe не найден рядом с приложением:\n" + rootExe);
+        notify("Ошибка", "root.exe не найден рядом с приложением:\n" + rootExe, Notify::Error);
         setupTree();
         return;
     }
 
 
-    QString editorText = QString::fromLatin1(codeEditor->getText(codeEditor->textLength()));
+    QString editorText = QString::fromLatin1(codeEditor->getCodeEditor()->getText(codeEditor->getCodeEditor()->textLength()));
     QString filePath = exeobj->getRObj().filePath;
     QString objName = QString(drawobj->GetName());
     if (objName.isEmpty()) objName = "Graph";
@@ -519,24 +556,24 @@ void Editor::on_savebutton_clicked()
         auto [finished, exitCode, outText, errText, macroPath, fileCreated] = watcher->result();
 
         if (!fileCreated) {
-            notify("Ошибка", "Не удалось создать временный макрос:\n" + macroPath);
+            notify("Ошибка", "Не удалось создать временный макрос:\n" + macroPath, Notify::Error);
             setupTree();
             watcher->deleteLater();
             return;
         }
 
         if (!finished) {
-            notify("Ошибка", "root.exe завис на 120 секунд — процесс завершён принудительно.");
+            notify("Ошибка", "root.exe завис на 120 секунд — процесс завершён принудительно.", Notify::Error);
         } else if (exitCode != 0) {
             notify("Ошибка выполнения макроса",
                    QString("root.exe завершился с кодом %1.\n\n%2\n\n%3")
                        .arg(exitCode)
                        .arg(errText.isEmpty() ? "(stderr пуст)" : errText)
-                       .arg(outText.isEmpty() ? "" : outText));
+                       .arg(outText.isEmpty() ? "" : outText), Notify::Error);
         } else {
             notify("Готово",
                    QString("Макрос выполнен (код 0).\n\n%1")
-                       .arg(outText.isEmpty() ? "Обновляю дерево объектов..." : outText));
+                       .arg(outText.isEmpty() ? "Обновляю дерево объектов..." : outText), Notify::Ok);
         }
 
         QFile::remove(macroPath);
@@ -548,7 +585,7 @@ void Editor::on_savebutton_clicked()
         watcher->deleteLater();
     });
 
-    notify("Сборка", "Запуск компиляции макроса в фоновом режиме...");
+    notify("Сборка", "Запуск компиляции макроса в фоновом режиме...", Notify::Ok);
 
     QFuture<ThreadResult> future = QtConcurrent::run([editorText, filePath, objName, rootExe]() -> ThreadResult {
         QString fname = "rootc_code";
